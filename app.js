@@ -5,7 +5,17 @@
   const $app = document.getElementById('app');
   const $status = document.getElementById('statusbar');
   const byId = Object.fromEntries(D.PRODUCTS.map(p => [p.id, p]));
-  D.SETS.forEach(s => { byId[s.id] = Object.assign({ isSet: true, cat: 'sets', unit: 'набір', spec: `${s.count} позицій на ${s.per} хот-догів`, pack: 'Набір', code: '30674' + s.id.length + '112', rating: 4.9, reviews: 18 }, s); });
+  /* товар може стояти в кількох категоріях (як на сайті) */
+  const inCat = (p, id) => p.cat === id || !!(p.also && p.also.some(x => x[0] === id));
+  const inSub = (p, id, sb) => !sb || (p.cat === id && p.sub === sb) || !!(p.also && p.also.some(x => x[0] === id && x[1] === sb));
+  /* фото з сайту не завантажилось — ставимо зображення категорії */
+  document.addEventListener('error', e => {
+    const im = e.target;
+    if (!im || im.tagName !== 'IMG' || im.dataset.fb || !/^https:\/\/mrgrill\.ua\//.test(im.getAttribute('src') || '')) return;
+    const p = D.PRODUCTS.find(x => x.img === im.getAttribute('src')), c = p && D.CATS.find(c => c.id === p.cat);
+    im.dataset.fb = '1'; im.classList.add('img-fb'); im.src = c ? c.img : 'img/cats/sets.png';
+  }, true);
+  D.SETS.forEach(s => { byId[s.id] = Object.assign({ isSet: true, cat: 'sets', unit: 'набір', spec: `${s.count} позицій на ${s.per} ${s.what ? s.what[2] : 'хот-догів'}`, pack: 'Набір', code: '30674' + s.id.length + '112', rating: 4.9, reviews: 18 }, s); });
 
   /* ---------------- Сховище ---------------- */
   const KEY = 'mrgrill-app-v1';
@@ -19,6 +29,8 @@
   try { S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { S = defaults(); }
   Object.keys(S.cart).forEach(k => { if (!k.includes('|')) { S.cart[k + '|0'] = S.cart[k]; delete S.cart[k]; } });
   if (!S.viewed) S.viewed = [];
+  /* демо «немає в наявності»: в останньому доставленому замовленні є майонез, якого зараз немає */
+  (S.orders || []).forEach(o => { if (o.id === '0017343' && !o.items.some(([id]) => id === 'mayo')) o.items.push(['mayo', 12]); });
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } };
 
   /* Тимчасовий стан інтерфейсу */
@@ -26,7 +38,7 @@
     stack: [], scroll: {}, loaded: { home: true }, offline: false, anim: 'fade', sheet: null, toast: null,
     auth: { tab: 'in', email: '', pass: '', show: false, err: {}, loading: false, reg: { name: '', phone: '', email: '', city: '', agree: false } },
     rec: { email: '', code: ['', '', '', ''], p1: '', p2: '', show: false, err: '' },
-    banner: 0, hero: 0, hfaq: 0, pick: null, rq: [], rqSteps: false, ac: '', open: 'hotdog', q: '', sort: 'pop', fNew: false, fSale: false, sub: '',
+    banner: 0, hero: 0, hfaq: 0, pick: null, rq: [], rqSteps: false, ac: '', open: '', q: '', sort: 'pop', fNew: false, fSale: false, sub: '',
     tab: 'desc', qty: 1, ordTab: 'active', ordShop: '', ordFrom: '', ordTo: '', fb: { phone: '+380 ', email: '', text: '' }, faqCat: 'Всі', faqOpen: -1, faqVote: {},
     invFrom: '2026-09-01', invTo: '2026-12-31',
     co: { shop: '', day: -1, slot: 0, pay: 'cash', note: '', c: null, promo: '', promoOk: '', promoErr: '' }, shopForm: null, rev: { stars: 0, text: '', pros: '', cons: '', name: '', place: '', photos: [], notify: false, err: '' }, prof: null,
@@ -60,11 +72,12 @@
   /* Без прогнозу часу: лише день доставки */
   const whenTxt = o => String(o.when || '—').replace(/,?\s*\d{1,2}:\d{2}\s*[–-]\s*\d{1,2}:\d{2}/, ', протягом дня');
   /* У режимі «для дому» пропонуємо лише товари з цінами за упаковку */
-  const forMode = p => !isHome() || p.unit === 'уп';
-  const isSausage = p => p.cat === 'hotdog' && (p.sub === 'Сосиски' || p.sub === 'Ковбаски');
+  /* Для дому — лише домашній асортимент: без оптових позицій із сайту, обладнання, розхідників і наборів */
+  const forMode = p => !isHome() || (!p.site && !p.np && !p.isSet && p.cat !== 'equip' && p.cat !== 'supplies');
+  const isSausage = p => p.cat === 'hotdog' && /^(Сосиски|Ковбаски)/.test(p.sub || '');
   function packsOf(p) {
     if (p.packs) return p.packs;
-    if (p.isSet) return MULT.map(m => ({ t: `На ${p.per * m} хот-догів`, note: `${p.per * m} шт`, n: m, u: 'набір' }));
+    if (p.isSet) return MULT.map(m => ({ t: `На ${p.per * m} ${perW(p, p.per * m)}`, note: `${p.per * m} шт`, n: m, u: 'набір' }));
     if (isSausage(p)) return [{ t: 'Упаковка', note: '8 шт', n: 8, u: 'уп' }, { t: 'Ящик', note: '18 уп / 144 шт', n: 144, u: 'ящик' }];
     const m = p.pack.match(/(\d+)\s*(шт|кг)/), box = p.pack.split(' ')[0];
     return [{ t: p.unit === 'кг' ? 'Кілограм' : 'Штука', note: `1 ${p.unit}`, n: 1, u: p.unit }, { t: box, note: p.pack.replace(/^\S+\s/, ''), n: m ? Number(m[1]) : 1, u: box.toLowerCase() }];
@@ -77,11 +90,14 @@
     const pk = packsOf(p)[Number(pi)] || packsOf(p)[0];
     return { key, p, pk, q: S.cart[key], price: (p.isSet ? setTotal(p, 0) : p.price) * pk.n, old: p.old ? p.old * pk.n : 0 };
   }
+  /* Одиниця набору: хот-доги або дитячі бокси */
+  const perW = (p, n) => { const w = p.what || ['хот-дог', 'хот-доги', 'хот-догів']; return plural(n, w[0], w[1], w[2]); };
+  const per1 = p => `за ${p.what ? 'один ' + p.what[0] : 'один хот-дог'}`;
   /* Набори: склад (основа + додатково), розмір 40/80/120 хот-догів */
   const MULT = [1, 2, 3];
   function compsOf(p) {
     if (p._comps) return p._comps;
-    const raw = (p.comps || p.items.map((id, i) => ({ id, n: (byId[id].sub || byId[id].name).replace(/и$/, 'а'), u: '1 ящ 40 шт', base: i < 2 }))).map(c => Object.assign({ q: 1, img: byId[c.id] ? byId[c.id].img : 'img/product-sausage.png', w: byId[c.id] ? byId[c.id].price : 50 }, c));
+    const raw = (p.comps || p.items.map((id, i) => ({ id, n: (byId[id].sub || byId[id].name).split(' ')[0].replace(/и$/, 'а'), u: '1 ящ 40 шт', base: i < 2 }))).map(c => Object.assign({ q: 1, img: byId[c.id] ? byId[c.id].img : 'img/product-sausage.png', w: byId[c.id] ? byId[c.id].price : 50 }, c));
     const sum = raw.reduce((a, c) => a + c.w * c.q, 0);
     raw.forEach(c => { c.pr = Math.round(c.w * c.q / sum * p.price * 100) / 100 / c.q; });
     const diff = Math.round((p.price - raw.reduce((a, c) => a + c.pr * c.q, 0)) * 100) / 100;
@@ -112,8 +128,8 @@
   function applyMode() {
     const home = isHome();
     D.PRODUCTS.forEach(p => {
-      if (!p._biz) p._biz = { price: p.price, old: p.old || 0, unit: p.unit, spec: p.spec, img: p.img, hit: false };
-      Object.assign(p, p._biz); delete p.packs;
+      if (!p._biz) p._biz = { price: p.price, old: p.old || 0, unit: p.unit, spec: p.spec, img: p.img, hit: false, packs: p.packs };
+      Object.assign(p, p._biz); if (!p._biz.packs) delete p.packs;
       if (!home) return;
       const r = D.RETAIL[p.id];
       if (r) Object.assign(p, { price: r.price, old: r.old || 0, unit: 'уп', spec: r.spec, img: r.img || p.img, hit: !!r.hit });
@@ -133,13 +149,12 @@
     U.co.shop = ''; U.co.slot = 0;
     save();
   }
-  const bannersNow = () => (isHome() ? D.HERO.map(h => ({ img: h.img, title: `${h.t1} ${h.t2}`, text: h.sub })) : D.BANNERS);
+  const bannersNow = () => D.BANNERS; /* однакові банери в обох режимах */
   const recipesNow = () => (isHome() ? D.HOME_RECIPES : D.BIZ_RECIPES);
   const recipeById = id => D.HOME_RECIPES.concat(D.BIZ_RECIPES).find(x => x.id === id);
-  const catsNow = () => (isHome() ? D.CATS.filter(c => c.id !== 'sets') : D.CATS);
+  const catsNow = () => (isHome() ? D.CATS.filter(c => c.id !== 'sets' && !c.np && catCount(c) > 0) : D.CATS);
   const faqNow = () => (isHome() ? D.FAQ_HOME : D.FAQ);
   const citiesNow = () => (isHome() ? D.HOME_CITIES : D.CITIES);
-  const slotsNow = () => (isHome() ? ['08:00–20:00'] : SLOTS);
   const SALES_TEL = '+380503070791', SALES_TEL_T = '+38 (050) 307 07 91';
 
   const STATUS = { new: ['Прийнято', 'st-new', 1], pack: ['Збирається', 'st-pack', 2], way: ['В дорозі', 'st-way', 3], done: ['Доставлено', 'st-done', 4], cancel: ['Скасоване', 'st-cancel', 0] };
@@ -168,28 +183,33 @@
   const searchBtn = `<button class="icon-btn" data-a="go" data-r="search" aria-label="Пошук">${ic('search')}</button>`;
 
   function buyCtl(p, cls = '') {
-    const k = keyOf(p.id), q = S.cart[k] || 0;
-    if (!q) return `<button class="buy ${cls}" data-a="add" data-id="${k}">${ic('cart', 'sm')}купити</button>`;
-    return `<div class="stepper ${cls}"><button data-a="dec" data-id="${k}" aria-label="Менше">${ic('minus', 'sm')}</button><span>${q} ${packsOf(p)[0].u}</span><button data-a="inc" data-id="${k}" aria-label="Більше">${ic('plus', 'sm')}</button></div>`;
+    if (p.out) return `<button class="buy notify ${watching(p.id) ? 'in' : ''} ${cls}" data-a="notify" data-id="${p.id}">${ic(watching(p.id) ? 'check' : 'bell', 'sm')}${watching(p.id) ? 'повідомимо' : 'повідомити'}</button>`;
+    const k = Object.keys(S.cart).find(x => x.split('|')[0] === p.id) || keyOf(p.id), q = S.cart[k] || 0;
+    /* кілька фасувань: на картці лише «Купити», вибір і кількість — у шторці */
+    if (packsOf(p).length > 1) return `<button class="buy ${cls}" data-a="add" data-id="${keyOf(p.id)}">${ic('cart', 'sm')}купити</button>`;
+    if (!q) return `<button class="buy ${cls}" data-a="add" data-id="${keyOf(p.id)}">${ic('cart', 'sm')}купити</button>`;
+    const pu = packsOf(p)[Number(k.split('|')[1])] || packsOf(p)[0];
+    return `<div class="stepper ${cls}"><button data-a="dec" data-id="${k}" aria-label="Менше">${ic('minus', 'sm')}</button><span>${q} ${pu.u}</span><button data-a="inc" data-id="${k}" aria-label="Більше">${ic('plus', 'sm')}</button></div>`;
   }
   /* Компактна картка для стрічок «З цим товаром купують», «Додайте також» */
+  const watching = id => !!(S.watch && S.watch[id]);
   function mcard(p) {
-    const q = inCart(p.id);
     return `<div class="mcard">
       <button class="mimg" data-a="go" data-r="product/${p.id}"><img src="${p.img}" alt="" loading="lazy"></button>
       <button class="fav-btn ${isFav(p.id) ? 'on' : ''}" data-a="fav" data-id="${p.id}" aria-label="Обране">${ic('heart', 'sm')}</button>
       <button class="mname" data-a="go" data-r="product/${p.id}">${esc(p.name)}</button>
-      <div class="mfoot"><b>${money(p.price)} ₴/${p.unit}</b><button class="mcart" data-a="add" data-id="${keyOf(p.id)}" aria-label="Купити">${ic('cart')}${q ? `<span class="badge">${S.cart[keyOf(p.id)] || q}</span>` : ''}</button></div>
+      <div class="mfoot"><b>${money(p.price)} ₴/${p.unit}</b>${p.out ? `<button class="mcart" data-a="notify" data-id="${p.id}" aria-label="Повідомити про наявність">${ic(watching(p.id) ? 'check' : 'bell')}</button>` : `<button class="mcart" data-a="add" data-id="${keyOf(p.id)}" aria-label="Купити">${ic('cart')}</button>`}</div>
     </div>`;
   }
 
+  const NP_DOT = '<i class="np-dot" role="img" aria-label="Доставка Новою поштою"><svg viewBox="0 0 40 40"><path fill="#DA291C" d="M20 4l6.5 6.5h-3.9v6.3h-5.2v-6.3h-3.9zM20 36l-6.5-6.5h3.9v-6.3h5.2v6.3h3.9zM4 20l7.6-7.6v15.2zM36 20l-7.6 7.6V12.4z"/></svg></i>';
   function pcard(p) {
     return `<div class="pcard">
       <button class="pimg" data-a="go" data-r="product/${p.id}">
         <img src="${p.img}" alt="" loading="lazy">
         ${p.hit ? '<img class="tag-hit" src="img/b2c/tag-hit.svg" alt="Хіт продажів">' : p.isNew ? '<img class="tag-new" src="img/b2c/tag-new.svg" alt="Новинка">' : ''}
         ${saleTag(p)}
-        <span class="price-bubble">${price(p.price)}<span class="per">₴/${p.unit}</span></span>
+        <span class="price-bubble${p.price >= 1000 ? ' wide' : ''}">${p.np ? NP_DOT : ''}${price(p.price)}<span class="per">₴/${p.unit}</span></span>
       </button>
       <button class="fav-btn ${isFav(p.id) ? 'on' : ''}" data-a="fav" data-id="${p.id}" aria-label="Обране">${ic('heart')}</button>
       <button data-a="go" data-r="product/${p.id}" style="text-align:left"><div class="pname">${esc(p.name)}</div><div class="pspec">${esc(p.spec)}</div></button>
@@ -206,8 +226,8 @@
         <span class="mini">${items.slice(0, 3).map(p => `<span><img src="${p.img}" alt=""></span>`).join('')}${items.length > 3 ? `<span class="more">+${items.length - 3}</span>` : ''}</span>
       </button>
       <button class="fav-btn ${isFav(s.id) ? 'on' : ''}" data-a="fav" data-id="${s.id}" style="right:12px;top:12px">${ic('heart')}</button>
-      <div class="sbody"><div class="sub2">${esc(s.name)}</div><div class="cap muted" style="margin-top:4px">${s.count} позицій на ${s.per} хот-догів</div></div>
-      <div class="sfoot"><div>${price(s.price)}<div class="cap faint" style="margin-top:4px">≈ ${Math.round(s.price / s.per)} ₴ за один хот-дог</div></div>
+      <div class="sbody"><div class="sub2">${esc(s.name)}</div><div class="cap muted" style="margin-top:4px">${s.count} позицій на ${s.per} ${perW(s, s.per)}</div></div>
+      <div class="sfoot"><div>${price(s.price)}<div class="cap faint" style="margin-top:4px">≈ ${Math.round(s.price / s.per)} ₴ ${per1(s)}</div></div>
         <div style="width:150px">${S.cart[s.id] ? buyCtl(s) : `<button class="btn btn-red btn-sm" style="width:100%" data-a="add" data-id="${s.id}">купити ${ic('cart', 'sm')}</button>`}</div></div>
     </div>`;
   }
@@ -409,7 +429,7 @@
   const arrowNE = '<svg class="ic" viewBox="0 0 24 24"><path d="M17 7l-10 10"/><path d="M8 7l9 0l0 9"/></svg>';
   function countFor(r) {
     const [, id, sub] = r.split('/'), sb = sub ? decodeURIComponent(sub) : '';
-    const n = D.PRODUCTS.filter(p => p.cat === id && (!sb || p.sub === sb)).length;
+    const n = D.PRODUCTS.filter(p => forMode(p) && inCat(p, id) && inSub(p, id, sb)).length;
     return `${n} ${plural(n, 'товар', 'товари', 'товарів')}`;
   }
   const strip = st => `<div class="sec-head"><h2 class="h2">${st.t}</h2></div><div class="hscroll">${st.items.map(([t, img, r]) => `<button class="pcat" data-a="go" data-r="${r}"><span class="pcat-img"><img src="${img}" alt="" loading="lazy"></span><b>${t}</b><span class="pcat-foot"><span>${countFor(r)}</span><span class="pcat-btn">Дивитись</span></span></button>`).join('')}</div>`;
@@ -418,7 +438,7 @@
   function scrHomeB2C() {
     const dark = themeNow() === 'dark';
     const rail = D.HOME_RAIL.map(id => byId[id]).filter(Boolean);
-    const news = D.PRODUCTS.filter(p => p.isNew && !p.isSet);
+    const news = D.PRODUCTS.filter(p => forMode(p) && p.isNew && !p.isSet);
     return `<div class="screen with-tabs b2c">
       <div class="home-head">
         <button style="text-align:left" data-a="sheet" data-v="city"><div class="body-s muted">Доставка додому</div><div class="city-btn">${S.city || 'Оберіть місто'}${ic('down', 'sm')}</div></button>
@@ -545,8 +565,8 @@
       </div></div>`;
   }
   function scrHome() {
-    const news = D.PRODUCTS.filter(p => p.isNew);
-    const top = D.PRODUCTS.filter(p => p.top);
+    const news = D.PRODUCTS.filter(p => forMode(p) && p.isNew);
+    const top = D.PRODUCTS.filter(p => forMode(p) && p.top);
     const dark = themeNow() === 'dark';
     return `<div class="screen with-tabs">
       <div class="home-head">
@@ -574,7 +594,8 @@
   }
 
   /* ---------------- Каталог ---------------- */
-  const catCount = c => (c.id === 'sets' ? D.SETS.length : D.PRODUCTS.filter(p => p.cat === c.id).length);
+  const subsOf = c => (isHome() ? c.subs.filter(sb => D.PRODUCTS.some(p => forMode(p) && inCat(p, c.id) && inSub(p, c.id, sb))) : c.subs);
+  const catCount = c => (c.id === 'sets' ? D.SETS.length : D.PRODUCTS.filter(p => forMode(p) && inCat(p, c.id)).length);
   function scrCatalog() {
     return `<div class="screen with-tabs">
       <div class="brandbar">${logo()}${searchBtn}</div>
@@ -587,14 +608,14 @@
       </div>
       <div class="pad cat-list" style="margin-top:16px">
         ${catsNow().map(c => {
-          const n = catCount(c), open = U.open === c.id && c.subs.length;
+          const n = catCount(c), cs = subsOf(c), open = U.open === c.id && cs.length;
           return `<div>
-            <button class="cat-row" data-a="${c.id === 'sets' ? 'go' : c.subs.length ? 'catOpen' : 'go'}" data-r="${c.id === 'sets' ? 'sets' : 'cat/' + c.id}" data-id="${c.id}">
+            <button class="cat-row" aria-expanded="${open ? 'true' : 'false'}" data-a="${c.id === 'sets' ? 'go' : cs.length ? 'catOpen' : 'go'}" data-r="${c.id === 'sets' ? 'sets' : 'cat/' + c.id}" data-id="${c.id}">
               <span class="cat-thumb"><img src="${c.img}" alt=""></span>
-              <span class="t"><b>${c.name}</b><span>${n} ${c.id === 'sets' ? plural(n, 'набір', 'набори', 'наборів') : plural(n, 'товар', 'товари', 'товарів')}</span></span>
-              ${ic(c.subs.length ? (open ? 'up' : 'down') : 'right', 'sm')}
+              <span class="t"><b>${c.name}</b><span>${!n ? 'скоро в асортименті' : `${n} ${c.id === 'sets' ? plural(n, 'набір', 'набори', 'наборів') : plural(n, 'товар', 'товари', 'товарів')}`}</span></span>
+              ${ic(cs.length ? (open ? 'up' : 'down') : 'right', 'sm')}
             </button>
-            ${open ? `<div class="cat-subs">${c.subs.map(s => `<button class="chip" data-a="go" data-r="cat/${c.id}/${encodeURIComponent(s)}">${s}</button>`).join('')}<button class="chip on" data-a="go" data-r="cat/${c.id}">Усі ${ic('arrow', 'xs')}</button></div>` : ''}
+            ${open ? `<div class="cat-subs">${subsOf(c).slice(0, 3).map(s => `<button class="chip" data-a="go" data-r="cat/${c.id}/${encodeURIComponent(s)}">${s}</button>`).join('')}<button class="chip on" data-a="go" data-r="cat/${c.id}">Усі ${ic('arrow', 'xs')}</button></div>` : ''}
           </div>`;
         }).join('')}
       </div>
@@ -609,15 +630,17 @@
     else if (id === 'top') { list = D.PRODUCTS.filter(p => p.top); title = 'Топ продажів'; img = 'img/burger-royal.png'; }
     else if (id === 'sale') { list = D.PRODUCTS.filter(p => p.old); title = 'Акції'; img = 'img/burger-patty.png'; }
     else if (id === 'last') { list = D.PRODUCTS.filter((p, i) => i % 4 === 2); title = 'Останній шанс'; img = 'img/snack-calzone.png'; }
-    else { const c = D.CATS.find(c => c.id === id) || D.CATS[1]; list = D.PRODUCTS.filter(p => p.cat === c.id); title = c.name; img = c.img; }
-    return { list, title, img, hero, subs: (D.CATS.find(c => c.id === id) || { subs: [] }).subs };
+    else { const c = D.CATS.find(c => c.id === id) || D.CATS[1]; list = D.PRODUCTS.filter(p => inCat(p, c.id)); title = c.name; img = c.img; }
+    list = list.filter(forMode);
+    return { list, title, img, hero, subs: subsOf(D.CATS.find(c => c.id === id) || { subs: [] }) };
   }
   function scrCategory() {
     const [, id, subRaw] = parts();
     const sub = subRaw ? decodeURIComponent(subRaw) : '';
     const L = listFor(id);
     const activeSub = U.subFor === route() ? U.sub : sub;
-    let list = L.list.filter(p => !activeSub || p.sub === activeSub);
+    const sw = U.swap && U.swap.cat === id ? U.swap : null;
+    let list = L.list.filter(p => inSub(p, id, activeSub) && !(sw && p.id === sw.id));
     if (U.fNew) list = list.filter(p => p.isNew);
     if (U.fSale) list = list.filter(p => p.old);
     list = list.slice();
@@ -627,6 +650,7 @@
     const fCount = (U.fNew ? 1 : 0) + (U.fSale ? 1 : 0);
     return `<div class="screen with-tabs">
       ${topbar('', searchBtn)}
+      ${sw ? `<div class="pad"><div class="swap-bar"><span class="swap-img"><img src="${byId[sw.id].img}" alt=""></span><span><b>Оберіть заміну</b><small>замість «${esc(byId[sw.id].name)}» — його немає в наявності</small></span><button class="icon-btn" data-a="swapCancel" aria-label="Скасувати заміну">${ic('close', 'sm')}</button></div></div>` : ''}
       <div class="cat-hero"><h1>${esc(L.title)}</h1><p>Товарів: ${list.length}</p><img src="${L.img}" alt=""></div>
       <div class="sortbar">
         <button class="s" data-a="sheet" data-v="sort">${ic('sort')}<span><b>Сортування</b><small>${SORTS[U.sort]}</small></span></button>
@@ -634,7 +658,7 @@
       </div>
       ${L.subs.length ? `<div class="chips" style="margin-top:16px"><button class="chip ${!activeSub ? 'on' : ''}" data-a="sub" data-v="">Усі</button>${L.subs.map(s => `<button class="chip ${activeSub === s ? 'on' : ''}" data-a="sub" data-v="${esc(s)}">${s}</button>`).join('')}</div>` : ''}
       <div style="height:16px"></div>
-      ${list.length ? `<div class="grid2">${list.map(pcard).join('')}</div>` : `<div class="empty"><div class="ill">${ic('search', 'lg')}</div><h3>Нічого не знайшли</h3><p>Спробуйте прибрати фільтри</p><button class="btn btn-outline btn-sm" style="margin:16px auto 0" data-a="clearFilters">Скинути фільтри</button></div>`}
+      ${list.length ? `<div class="grid2">${list.map(pcard).join('')}</div>` : (!L.list.length ? `<div class="empty"><div class="ill">${ic('search', 'lg')}</div><h3>Товари скоро зʼявляться</h3><p>Ми вже наповнюємо цю категорію</p></div>` : `<div class="empty"><div class="ill">${ic('search', 'lg')}</div><h3>Нічого не знайшли</h3><p>Спробуйте прибрати фільтри</p><button class="btn btn-outline btn-sm" style="margin:16px auto 0" data-a="clearFilters">Скинути фільтри</button></div>`)}
     </div>`;
   }
   function setcard(s) {
@@ -647,9 +671,9 @@
         <span class="mini">${items.slice(0, 3).map(c => `<span><img src="${c.img}" alt=""></span>`).join('')}${items.length > 3 ? `<span class="more">+${items.length - 3}</span>` : ''}</span>
       </button>
       <button class="fav-btn ${isFav(s.id) ? 'on' : ''}" data-a="fav" data-id="${s.id}" aria-label="Обране">${ic('heart')}</button>
-      <button class="sbody" data-a="go" data-r="product/${s.id}"><b>Набір<br>${esc(s.name.replace(/^Набір\s*/, ''))}</b><small>${s.count} позицій на ${s.per} хот-догів</small></button>
-      <div class="sfoot"><div>${price(tot)}<div class="cap faint" style="margin-top:4px">≈ ${Math.round(tot / s.per)}₴ за один хот-дог</div></div>
-        <button class="btn btn-red set-buy" data-a="sheet" data-v="setBuy" data-id="${s.id}">Купити${ic('cart')}${inCart(s.id) ? `<span class="badge">${inCart(s.id)}</span>` : ''}</button></div>
+      <button class="sbody" data-a="go" data-r="product/${s.id}"><b>Набір<br>${esc(s.name.replace(/^Набір\s*/, ''))}</b><small>${s.count} позицій на ${s.per} ${perW(s, s.per)}</small></button>
+      <div class="sfoot"><div>${price(tot)}<div class="cap faint" style="margin-top:4px">≈ ${Math.round(tot / s.per)}₴ ${per1(s)}</div></div>
+        <button class="btn btn-red set-buy" data-a="sheet" data-v="setBuy" data-id="${s.id}">Купити${ic('cart')}</button></div>
     </div>`;
   }
   function scrSets() {
@@ -659,10 +683,10 @@
     if (U.sort === 'cheap') list = list.slice().sort((a, b) => a.price - b.price);
     if (U.sort === 'exp') list = list.slice().sort((a, b) => b.price - a.price);
     const shown = list.slice(0, U.setMore ? 99 : 2);
-    const add = D.PRODUCTS.filter(p => p.top || p.isNew).slice(0, 8);
+    const add = D.PRODUCTS.filter(p => forMode(p) && (p.top || p.isNew)).slice(0, 8);
     return `<div class="screen with-tabs">
       ${topbar('', searchBtn)}
-      <div class="cat-hero sets-hero"><h1>Набори</h1><p>Товарів: ${D.SETS.length}</p><img src="img/lunch-hotdog.png" alt=""></div>
+      <div class="cat-hero sets-hero"><h1>Набори</h1><p>Наборів: ${D.SETS.length}</p><img src="img/cats/sets.png" alt=""></div>
       <div class="sortbar"><button class="s" data-a="sheet" data-v="sort">${ic('sort')}<span><b>Сортування</b><small>${SORTS[U.sort] || SORTS.pop}</small></span></button><button class="f" data-a="sheet" data-v="filter">${ic('filter')}<b>Фільтр</b></button></div>
       <div class="chips" style="margin:16px 0">${tags.map(x => `<button class="chip ${x === t ? 'on' : ''}" data-a="setTag" data-v="${x}">${x}</button>`).join('')}</div>
       ${shown.map(setcard).join('')}
@@ -691,11 +715,12 @@
         ${saleTag(p, 'big')}
         <button class="fav-btn lg ${isFav(p.id) ? 'on' : ''}" data-a="fav" data-id="${p.id}" aria-label="Обране">${ic('heart')}</button></div>
       <div class="pad">
-        <div class="pd-meta"><span>Код:&nbsp; ${p.code}</span><button data-a="go" data-r="reviews/${p.id}" class="pd-rate">${starsHTML(p.rating)}<span>${p.reviews} ${plural(p.reviews, 'відгук', 'відгуки', 'відгуків')}</span></button></div>
+        <div class="pd-meta"><span>Код:&nbsp; ${p.code}</span><button data-a="go" data-r="reviews/${p.id}" class="pd-rate">${p.reviews ? `${starsHTML(p.rating)}<span>${p.reviews} ${plural(p.reviews, 'відгук', 'відгуки', 'відгуків')}</span>` : '<span>Залишити відгук</span>'}</button></div>
         <div class="instock-caps">Є в наявності</div>
         <h1 class="pd-title">${esc(p.name)}</h1>
         <div class="pd-price"><span class="now">${money(tot)} ₴/набір</span></div>
-        <div class="pd-kg">≈ ${money(tot / (p.per * k))} ₴ за один хот-дог</div>
+        <div class="pd-kg">≈ ${money(tot / (p.per * k))} ₴ ${per1(p)}</div>
+        ${p.np ? `<div class="np-info">${ic('truck', 'sm')}<span><b>Відправляємо Новою поштою</b>1–3 дні по Україні після передоплати. Доставка за тарифами перевізника.</span></div>` : ''}
         <div class="seg seg3" style="margin-top:18px">${MULT.map((m, i) => `<button type="button" class="${c.size === i ? 'on' : ''}" data-a="setSz" data-v="${i}">${p.per * m} шт</button>`).join('')}</div>
         <div class="sc-head"><b>Основа</b><span>Обовʼязкові товари</span></div>
         <div class="sc-box">${comps.map((x, i) => (x.base ? row(x, i) : '')).join('')}</div>
@@ -746,15 +771,15 @@
         ${p.old ? saleTag(p, 'big') : p.isNew ? '<img class="tag-new big" src="img/b2c/tag-new.svg" alt="Новинка">' : ''}
         <button class="fav-btn lg ${isFav(p.id) ? 'on' : ''}" data-a="fav" data-id="${p.id}" aria-label="Обране">${ic('heart')}</button></div>
       <div class="pad">
-        <div class="pd-meta"><span>Код:&nbsp; ${p.code}</span><button data-a="go" data-r="reviews/${p.id}" class="pd-rate">${starsHTML(p.rating)}<span>${p.reviews} ${plural(p.reviews, 'відгук', 'відгуки', 'відгуків')}</span></button></div>
-        <div class="instock-caps">Є в наявності</div>
+        <div class="pd-meta"><span>Код:&nbsp; ${p.code}</span><button data-a="go" data-r="reviews/${p.id}" class="pd-rate">${p.reviews ? `${starsHTML(p.rating)}<span>${p.reviews} ${plural(p.reviews, 'відгук', 'відгуки', 'відгуків')}</span>` : '<span>Залишити відгук</span>'}</button></div>
+        <div class="instock-caps ${p.out ? 'oos' : ''}">${p.out ? 'Немає в наявності' : 'Є в наявності'}</div>
         <h1 class="pd-title">${esc(p.name)}</h1>
         <div class="pd-price">${p.old ? `<span class="old">${money(p.old)}</span>` : ''}<span class="now ${p.old ? 'sale' : ''}">${money(p.price)} ₴/${p.isSet ? 'набір' : p.unit}</span></div>
-        ${g ? `<div class="pd-kg">${money(p.price / g * 1000)} ₴/кг</div>` : p.isSet ? `<div class="pd-kg">≈ ${Math.round(p.price / p.per)} ₴ за один хот-дог</div>` : ''}
+        ${g ? `<div class="pd-kg">${money(p.price / g * 1000)} ₴/кг</div>` : p.isSet ? `<div class="pd-kg">≈ ${Math.round(p.price / p.per)} ₴ ${per1(p)}</div>` : ''}
       </div>
       ${sizes.length > 1 || !p.isSet ? `<div class="opt-title">Розмір</div><div class="chips">${sizes.map((t, i) => `<button class="ochip ${v.size === i ? 'on' : ''}" data-a="pv" data-k="size" data-v="${i}">${esc(t)}</button>`).join('')}</div>` : ''}
       <div class="opt-title">Фасовка</div>
-      <div class="chips">${packs.map((x, i) => `<button class="ochip ${v.pack === i ? 'on' : ''}" data-a="pv" data-k="pack" data-v="${i}">${x.t}&nbsp; (${x.note})</button>`).join('')}</div>
+      <div class="chips tour-pack">${packs.map((x, i) => `<button class="ochip ${v.pack === i ? 'on' : ''}" data-a="pv" data-k="pack" data-v="${i}">${x.t}&nbsp; (${x.note})</button>`).join('')}</div>
       <div class="pad" style="margin-top:12px">
         ${p.isSet ? `<button class="link-row" data-a="sheet" data-v="compo" data-id="${p.id}">Склад набору${ic('right')}</button>` : ''}
         <button class="link-row" data-a="sheet" data-v="spec" data-id="${p.id}">Характеристики${ic('right')}</button>
@@ -767,8 +792,8 @@
       <div class="hscroll">${rec.map(mcard).join('')}</div>
       ${viewed.length ? `<div class="sec-head"><h2 class="h2">Переглянуті товари</h2></div><div class="hscroll">${viewed.map(mcard).join('')}</div>` : ''}
       <div class="buybar lglass">
-        <div class="qty"><button data-a="pvQty" data-v="-1" aria-label="Менше" ${v.qty <= 1 ? 'disabled' : ''}>${ic('minus')}</button><span>${v.qty}</span><button data-a="pvQty" data-v="1" aria-label="Більше">${ic('plus')}</button></div>
-        <button class="btn btn-red" data-a="buyPd">Купити за ${money(sum)} ₴</button>
+        ${p.out ? '' : `<div class="qty"><button data-a="pvQty" data-v="-1" aria-label="Менше" ${v.qty <= 1 ? 'disabled' : ''}>${ic('minus')}</button><span>${v.qty}</span><button data-a="pvQty" data-v="1" aria-label="Більше">${ic('plus')}</button></div>`}
+        ${p.out ? `<button class="btn btn-red pd-notify" data-a="notify" data-id="${p.id}">${ic(watching(p.id) ? 'check' : 'bell', 'sm')}${watching(p.id) ? 'Повідомимо про наявність' : 'Повідомити про наявність'}</button>` : `<button class="btn btn-red" data-a="buyPd">Купити за ${money(sum)} ₴</button>`}
       </div>
     </div>`;
   }
@@ -825,7 +850,7 @@
     const r = U.rev;
     if (S.user && !r.name && !r._filled) { r.name = (S.user.name || '').split(' ')[1] || S.user.name || ''; r.place = (S.shops[0] && S.shops[0].name) || ''; r._filled = true; }
     const area = (k, label, max, rows) => `<label class="ffield ta ${r.err && k === 'text' && !r.text.trim() ? 'err' : ''}"><span>${label}</span><textarea rows="${rows}" maxlength="${max}" placeholder="Нам цікава ваша думка!" data-in="rev.${k}">${esc(r[k])}</textarea></label><div class="cnt-hint" data-live="cnt-${k}">${r[k].length} /${max}</div>`;
-    const sub = p.isSet ? `${p.count} позицій на ${p.per} хот-догів` : p.spec;
+    const sub = p.isSet ? `${p.count} позицій на ${p.per} ${perW(p, p.per)}` : p.spec;
     return `<div class="screen wr">${topbar('')}
       <form class="pad" data-f="review" novalidate style="padding-bottom:24px">
         <div class="wr-prod"><span class="wr-img"><img src="${p.img}" alt=""></span><div><b>${esc(p.name)}</b><small>${esc(sub)}</small></div></div>
@@ -868,11 +893,11 @@
     const hl = s => { const i = norm(s).indexOf(q); return i < 0 ? esc(s) : esc(s.slice(0, i)) + '<mark>' + esc(s.slice(i, i + q.length)) + '</mark>' + esc(s.slice(i + q.length)); };
     const stems = q.split(/[\s,]+/).filter(w => w.length > 1).map(w => w.length > 5 ? w.slice(0, w.length > 7 ? 5 : 4) : w);
     const hit = str => { const t = norm(str || ''); return t.includes(q) || (stems.length && stems.every(w => t.includes(w))); };
-    const cats = catsNow().filter(c => hit(c.name) || c.subs.some(hit));
-    const prods = Object.values(byId).filter(p => !(isHome() && p.isSet)).filter(p => hit(p.name) || hit(p.sub) || hit(p.name + ' ' + (p.sub || '')));
+    const cats = catsNow().filter(c => hit(c.name) || subsOf(c).some(hit));
+    const prods = Object.values(byId).filter(forMode).filter(p => hit(p.name) || hit(p.sub) || hit(p.name + ' ' + (p.sub || '')));
     if (!cats.length && !prods.length) {
       const sugg = (isHome() ? POPULAR_HOME : POPULAR).slice(0, 6);
-      const pop = D.PRODUCTS.filter(p => (p.top || p.hit) && !p.out && !(isHome() && p.isSet)).slice(0, 6);
+      const pop = D.PRODUCTS.filter(p => forMode(p) && (p.top || p.hit) && !p.out).slice(0, 6);
       return `<div class="empty" style="padding-bottom:8px"><div class="ill">${ic('search', 'lg')}</div><h3>Нічого не знайшли</h3><p>За запитом «${esc(U.q)}» товарів немає. Перевірте написання або спробуйте інший запит.</p></div>
         <div class="sh-sec" style="margin-top:8px"><h3 class="sh-h">Можливо, ви шукали</h3><div class="sh-pop">${sugg.map(t => `<button class="sh-chip" data-a="setQ" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
         ${pop.length ? `<div class="sec-head"><h2 class="h2">Популярне зараз</h2></div><div class="hscroll">${pop.map(pcard).join('')}</div>` : ''}
@@ -884,7 +909,7 @@
   const SCAN_IC = '<svg class="ic" viewBox="0 0 24 24"><path d="M4 7v-1a2 2 0 0 1 2 -2h2"/><path d="M4 17v1a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v1"/><path d="M16 20h2a2 2 0 0 0 2 -2v-1"/><path d="M8 9v6"/><path d="M12 9v6"/><path d="M16 9v6"/></svg>';
   const POPULAR = ['Сосиски “Прем’єра”', 'Булочки для хот-догів', 'Бургери', 'Сендвічі', 'Котлети', 'Хот-доги', 'Паніні', 'Соуси', 'Шаурма'];
   const POPULAR_HOME = ['Ковбаски', 'Котлети', 'Хот-доги', 'Нагетси', 'Соуси', 'Булочки', 'Кетчуп', 'Сир'];
-  const icFill = '<svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 18 6 6M6 15V6h9"/></svg>';
+  const icFill = '<svg class="ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 18 6 6M6 15V6h9"/></svg>';
   function searchHomeEmpty() {
     return `<div class="sh-sec"><h3 class="sh-h">Популярні запити</h3>
         <div class="sh-pop">${(isHome() ? POPULAR_HOME : POPULAR).map(t => `<button class="sh-chip" data-a="setQ" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
@@ -919,8 +944,12 @@
     const outs = lines.filter(oos);
     const sel = lines.filter(l => !oos(l) && S.sel[l.key] !== false);
     const sum = sel.reduce((a, l) => a + l.price * l.q, 0);
-    const gift = !isHome() && sum >= GIFT_FROM;
-    return { keys, lines, outs, sel, selIds: sel.map(l => l.key), sum: sum + (gift ? 0.01 : 0), gift };
+    /* Товари Mr.Grill їдуть нашою машиною (мінімалка 1 500 ₴), розхідники й обладнання — Новою поштою */
+    const reg = sel.filter(l => !l.p.np), np = sel.filter(l => l.p.np);
+    const regSum = reg.reduce((a, l) => a + l.price * l.q, 0);
+    const gift = !isHome() && regSum >= GIFT_FROM;
+    const left = reg.length || !np.length ? Math.max(0, MIN_ORDER - regSum) : 0;
+    return { keys, lines, outs, sel, selIds: sel.map(l => l.key), sum: sum + (gift ? 0.01 : 0), gift, reg, np, regSum, left };
   }
   /* «Немає в наявності» підсвічуємо лише для товарів, що потрапили в кошик через повтор замовлення */
   const oos = l => !!(l.p.out && S.rep && S.rep[l.key]);
@@ -932,8 +961,7 @@
       <span class="check dis" aria-hidden="true"></span>
       <button class="cimg" data-a="go" data-r="product/${p.id}"><img src="${p.img}" alt=""></button>
       <div class="cinfo"><div class="cname">${esc(p.name)}</div><div class="cspec">${esc(sizesOf(p)[0])}</div><span class="oos-tag">Немає в наявності</span></div>
-      <button class="ctrash" data-a="delLine" data-id="${l.key}" aria-label="Видалити">${ic('trash')}</button>
-      <button class="oos-swap" data-a="go" data-r="cat/${p.cat}">Замінити${ic('right', 'sm')}</button>
+      <div class="oos-act"><button class="oos-del" data-a="delLine" data-id="${l.key}">${ic('trash', 'sm')}Видалити</button><button class="oos-swap" data-a="swap" data-id="${l.key}">${ic('repeat', 'sm')}Замінити</button></div>
     </div>`;
     }
     const p = l.p, on = gift || S.sel[l.key] !== false;
@@ -960,7 +988,7 @@
     }
     const all = T.sel.length === T.lines.length - T.outs.length;
     const add = D.PRODUCTS.filter(p => forMode(p) && !p.isGift && !inCart(p.id) && (p.top || p.isNew)).slice(0, 8);
-    const left = Math.max(0, MIN_ORDER - T.sum);
+    const left = T.left;
     return `<div class="screen with-tabs"><div class="brandbar">${logo()}${searchBtn}</div>
       <h1 class="h1 pad" style="margin-top:20px">Мій кошик</h1>
       <div class="pad"><div class="selrow">
@@ -968,51 +996,104 @@
         <button class="ctrash" data-a="delSel" aria-label="Видалити вибрані" ${T.sel.length ? '' : 'disabled'}>${ic('trash')}</button>
       </div>
       ${T.outs.length ? outAlert(T.outs.length) : ''}
-      ${T.lines.map(l => cartItem(l)).join('')}
-      ${isHome() ? '' : T.gift ? cartItem({ key: 'gift', p: byId.gift, pk: { t: '', note: '', u: 'шт' }, q: 1, price: 0.01 }, true) : T.sum < MIN_ORDER ? '' : `<div class="gift-hint">${ic('gift', 'sm')}<span>Додайте ще на ${money(GIFT_FROM - T.sum)} ₴ — і сирний соус буде в подарунок</span></div>`}
+      ${T.lines.filter(l => !l.p.np).map(l => cartItem(l)).join('')}
+      ${isHome() ? '' : T.gift ? cartItem({ key: 'gift', p: byId.gift, pk: { t: '', note: '', u: 'шт' }, q: 1, price: 0.01 }, true) : T.regSum < MIN_ORDER ? '' : `<div class="gift-hint">${ic('gift', 'sm')}<span>Додайте ще на ${money(GIFT_FROM - T.regSum)} ₴ — і сирний соус буде в подарунок</span></div>`}
+      ${T.lines.some(l => l.p.np) ? `<div class="np-group"><span class="np-gi">${ic('truck', 'sm')}</span><span><b>Відправимо Новою поштою</b><small>Розхідні матеріали та обладнання · 1–3 дні після передоплати</small></span></div>${T.lines.filter(l => l.p.np).map(l => cartItem(l)).join('')}` : ''}
       </div>
       ${add.length ? `<div class="sec-head"><h2 class="h2">Додайте також</h2></div><div class="hscroll">${add.map(mcard).join('')}</div>` : ''}
       <div class="pad cart-total">
         <div class="tot"><span>Разом:</span><b>${money(T.sum)} ₴</b></div>
-        <div class="minbar"><i style="width:${Math.min(100, T.sum / 15)}%"></i></div>
-        <div class="body-s ${left ? 'muted' : 'ok-red'}" style="margin:0 0 16px">${left ? `Мінімальне замовлення — 1 500 ₴. Додайте ще ${money(left)} ₴` : 'Безкоштовна доставка від Mr.Grill'}</div>
+        ${T.reg.length || !T.np.length ? `<div class="minbar"><i style="width:${Math.min(100, T.regSum / 15)}%"></i></div>
+        <div class="body-s ${left ? 'muted' : 'ok-red'}" style="margin:0 0 ${T.np.length ? 6 : 16}px">${left ? `Мінімальне замовлення — 1 500 ₴${T.np.length ? ' без урахування товарів Новою поштою' : ''}. Додайте ще ${money(left)} ₴` : 'Безкоштовна доставка від Mr.Grill'}</div>` : ''}
+        ${T.np.length ? `<div class="body-s muted" style="margin:0 0 16px">Товари Новою поштою: доставка за тарифами перевізника</div>` : ''}
         <button class="btn btn-red btn-xl" data-a="checkout" ${T.sel.length && !left ? '' : 'disabled'}>${left ? `Ще ${money(left)} ₴ до замовлення` : 'Оформити замовлення'}</button>
       </div>
     </div>`;
   }
 
   /* ---------------- Оформлення ---------------- */
+  /* Дні доставки — за графіком міста торгової точки (як на сторінці «Доставка та оплата») */
+  const WD2 = ['НД', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ'];
+  const cityOf = addr => { const m = /м\.\s*([^,]+)/.exec(addr || ''); return m ? m[1].trim() : ''; };
+  function coCity() { const sh = shopById(U.co && U.co.shop); return (sh && cityOf(sh.addr)) || S.city || 'Київ'; }
   function deliveryDays() {
-    const out = [], d = new Date();
-    d.setHours(0, 0, 0, 0);
-    while (out.length < 4) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6) out.push(new Date(d)); }
-    return out;
+    if (isHome()) {
+      const out = [], d = new Date(); d.setHours(0, 0, 0, 0);
+      while (out.length < 4) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6) out.push(new Date(d)); }
+      return out;
+    }
+    const sched = DLV_SCHED[coCity()] || DLV_SCHED['Київ'], now = new Date(), out = [];
+    for (let off = 0; off < 15; off++) {
+      const d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + off);
+      sched.filter(r => r[0] === WD2[d.getDay()]).forEach(([, cut, to]) => {
+        const [h, m] = cut.split(':').map(Number);
+        if (off === 0 && now.getHours() * 60 + now.getMinutes() >= h * 60 + m) return;
+        const del = new Date(d); do del.setDate(del.getDate() + 1); while (WD2[del.getDay()] !== to);
+        if (!out.some(x => +x === +del)) { del.orderBy = `${WD2[d.getDay()].toLowerCase()}, ${d.getDate()}.${String(d.getMonth() + 1).padStart(2, '0')} до ${cut}`; out.push(del); }
+      });
+    }
+    return out.sort((a, b) => a - b).slice(0, 4);
   }
-  const SLOTS = ['08:00–10:00', '10:00–12:00', '12:00–14:00', '14:00–16:00', '16:00–18:00'];
   const PAYS = { cash: ['При отриманні', 'Готівкою або карткою водію'], card: ['Карткою онлайн', 'WayForPay · Visa, Mastercard, Apple Pay'], invoice: ['За рахунком', 'Для ФОП і юросіб, рахунок у кабінеті'] };
   const PAYS_HOME = { cash: ['Готівкою водію', 'При отриманні, без передоплати'], card: ['Онлайн через WayForPay', 'Privat24, Monobank, Apple Pay, Google Pay · комісія 1%'], invoice: ['За реквізитами', 'Реквізити прийдуть у SMS та на email'] };
   const PROMOS = { GRILL10: 10, MRGRILL5: 5 };
   const PAYS_CO = { cash: ['При отриманні', 'Готівкою або карткою водію'], card: ['WayForPay', 'Visa, Mastercard, Apple Pay, Google Pay'], invoice: ['Розрахунковий рахунок', 'Для ФОП і юросіб, рахунок у кабінеті'] };
   const PAYS_CO_HOME = { cash: ['При отриманні', 'Готівкою або карткою водію'], card: ['WayForPay', 'Privat24, Monobank, Apple Pay, Google Pay'] };
   const coField = (k, label, type, val, ph) => `<label class="cf ${val ? 'has' : ''}"><span>${label}</span><input type="${type}" data-in="co.c.${k}" data-re value="${esc(val)}" placeholder="${ph}" autocomplete="off" ${type === 'tel' ? 'inputmode="tel"' : ''}></label>`;
+  /* ---------- Нова пошта ---------- */
+  const NP_TYPES = { locker: 'Поштомат', branch: 'Відділення', addr: 'Адреса' };
+  const NP_STREETS = ['вул. Центральна', 'просп. Незалежності', 'вул. Садова', 'вул. Шкільна', 'вул. Соборна', 'бул. Шевченка', 'вул. Миру', 'вул. Лісова'];
+  function npPoints(city, type) {
+    const base = (city.length * 37) % 50;
+    return NP_STREETS.map((st, i) => ({
+      no: type === 'locker' ? 1001 + base * 3 + i * 7 : 1 + base + i * 4,
+      addr: `${st}, ${12 + ((base + i * 9) % 80)}${i % 3 === 0 ? 'а' : ''}`,
+      note: type === 'locker' ? ['біля входу в супермаркет', 'у холі житлового комплексу', 'біля аптеки', 'на парковці ТЦ'][i % 4] : ['до 30 кг', 'до 1000 кг', 'до 30 кг', 'вантажне'][i % 4],
+      hours: type === 'locker' ? 'Пн–Нд: 00:01–23:59' : i % 2 ? 'Пн–Сб: 09:00–19:00' : 'Пн–Нд: 08:00–21:00',
+      days: i % 3 === 2 ? 3 : 2,
+    }));
+  }
+  const npOk = n => !!(n && n.city && n.type && (n.type === 'addr' ? n.street && n.house : n.point));
+  const npLine = n => (n.type === 'addr' ? `${n.street}, ${n.house}${n.flat ? ', кв. ' + n.flat : ''}` : `${NP_TYPES[n.type]} №${n.point.no}, ${n.point.addr}`);
+  const npRow = (x, i, type) => `<button class="np-pt" data-a="npPoint" data-v="${i}"><small>${type === 'locker' ? 'Самовивіз з поштомату Нової пошти' : 'Відділення Нової пошти'}</small><b>№${x.no}, ${esc(x.addr)}</b><small>${type === 'locker' ? '(' + x.note + ') · ' : ''}${x.hours}</small><em>Середній термін доставки ${x.days} дні</em></button>`;
+  function npList() {
+    const n = U.np, q = (n.q || '').trim().toLowerCase();
+    const all = npPoints(n.city, n.type).map((x, i) => [x, i]).filter(([x]) => !q || (`№${x.no} ${x.addr}`).toLowerCase().includes(q));
+    return all.length ? all.map(([x, i]) => npRow(x, i, n.type)).join('') : '<p class="body-m muted" style="text-align:center;margin:24px 0">Нічого не знайшли. Спробуйте номер або вулицю.</p>';
+  }
+  function npSheet() {
+    const n = U.np;
+    const head = (t, back) => `<div class="sh-head np-head">${back ? `<button class="icon-btn" data-a="npStep" data-v="main" aria-label="Назад">${ic('back')}</button>` : '<span style="width:40px"></span>'}<h3>${t}</h3><button class="icon-btn" data-a="closeSheet" aria-label="Закрити">${ic('close')}</button></div>`;
+    if (n.step === 'city') return head('Ваше місто', true) + `<div class="np-cities">${D.CITIES.map(c => `<button class="np-city ${n.city === c ? 'on' : ''}" data-a="npCity" data-v="${c}">${c}${n.city === c ? ic('check', 'sm') : ''}</button>`).join('')}</div>`;
+    if (n.step === 'points') return head(n.type === 'locker' ? 'Оберіть поштомат' : 'Оберіть відділення', true) + `<label class="np-search">${ic('search', 'sm')}<input data-in="np.q" value="${esc(n.q || '')}" placeholder="Введіть номер або адресу ${n.type === 'locker' ? 'поштомату' : 'відділення'}" autocomplete="off"></label><div id="np-list">${npList()}</div>`;
+    return head('Доставка Новою поштою') + `
+      <button class="np-field" data-a="npStep" data-v="city"><small>Ваше місто</small><b>${esc(n.city)}</b>${ic('right', 'sm')}</button>
+      <div class="bs-title">Спосіб доставки</div>
+      <div class="np-types">${Object.entries(NP_TYPES).map(([k, t]) => `<div class="np-type ${n.type === k ? 'on' : ''}"><button class="np-tt" data-a="npType" data-v="${k}"><span>${t}<small>${k === 'locker' ? 'Цілодобово, до 30 кг' : k === 'branch' ? 'Видача з паспортом або кодом' : 'Курʼєр привезе до дверей'}</small></span>${n.type === k ? ic('check') : ''}</button>
+        ${n.type === k && k !== 'addr' ? `<button class="np-field sm" data-a="npStep" data-v="points">${n.point ? `<b>№${n.point.no}, ${esc(n.point.addr)}</b>` : `<b class="faint">Обрати ${k === 'locker' ? 'поштомат' : 'відділення'}</b>`}${ic('right', 'sm')}</button>` : ''}
+        ${n.type === k && k === 'addr' ? `<div class="np-addr"><input class="input" data-in="np.street" value="${esc(n.street || '')}" placeholder="Вулиця" autocomplete="off"><div><input class="input" data-in="np.house" value="${esc(n.house || '')}" placeholder="Будинок" autocomplete="off"><input class="input" data-in="np.flat" value="${esc(n.flat || '')}" placeholder="Квартира" autocomplete="off"></div></div>` : ''}</div>`).join('')}</div>
+      <button class="btn btn-red np-save" data-a="npSave" ${npOk(n) ? '' : 'disabled'}>Зберегти</button>`;
+  }
   function coTotals() {
     const T = cartTotals(), c = U.co, pct = c.promoOk ? PROMOS[c.promoOk] : 0;
     const disc = Math.round(T.sum * pct) / 100;
     return { T, pct, disc, pay: T.sum - disc };
   }
   function coReady() {
-    const c = U.co, k = c.c;
-    return c.shop && c.day >= 0 && k.first.trim() && k.phone.replace(/\D/g, '').length >= 12 && /\S+@\S+\.\S+/.test(k.email);
+    const c = U.co, k = c.c, T = cartTotals();
+    return (!T.reg.length || (c.shop && c.day >= 0)) && (!T.np.length || npOk(c.np)) && k.first.trim() && k.phone.replace(/\D/g, '').length >= 12 && /\S+@\S+\.\S+/.test(k.email);
   }
   function scrCheckout() {
     const c = U.co;
     if (!c.c) { const u = S.user || {}; const [f = '', l = ''] = (u.name || '').split(' '); c.c = { first: f, last: l, phone: u.phone || '+380 ', email: u.email || '' }; }
     const { T, pct, disc, pay } = coTotals();
     const days = deliveryDays(), shop = shopById(c.shop);
-    const news = D.PRODUCTS.filter(p => p.isNew && !p.out);
+    const news = D.PRODUCTS.filter(p => forMode(p) && p.isNew && !p.out);
     const items = T.sel.map(l => l.p);
-    const pays = isHome() ? PAYS_CO_HOME : PAYS_CO;
-    if (!pays[c.pay]) c.pay = 'cash';
+    const hasReg = T.reg.length > 0, hasNP = T.np.length > 0;
+    let pays = isHome() ? PAYS_CO_HOME : PAYS_CO;
+    if (hasNP) pays = Object.fromEntries(Object.entries(pays).filter(([k]) => k !== 'cash')); /* Нова пошта — лише передоплата */
+    if (!pays[c.pay]) c.pay = hasNP ? 'card' : 'cash';
     return `<div class="screen co">${topbar('Оформити замовлення')}
       ${news.length ? `<div class="nhead pad"><b>Новинки</b><small>(${news.length})</small></div><div class="hscroll ncards">${news.map(ncard).join('')}</div>` : ''}
       <form class="pad" data-f="checkout" novalidate style="padding-bottom:40px">
@@ -1024,11 +1105,15 @@
           ${coField('email', 'E-mail', 'email', c.c.email, 'E-mail')}
         </section>
         <section class="card co-card"><h2 class="co-h">Доставка та оплата</h2>
+          ${hasReg ? `${hasNP ? '<div class="co-sub">Товари Mr.Grill · наша доставка</div>' : ''}
           <div class="co-lbl">${isHome() ? 'Адреса доставки' : 'Торгова точка'}</div>
           <button type="button" class="co-pick" data-a="sheet" data-v="coShop"><span><b>${shop ? esc(isHome() ? shop.addr : shop.name) : isHome() ? 'Оберіть адресу' : 'Оберіть торгову точку'}</b><small class="${shop ? '' : 'faint'}">${shop ? esc(isHome() ? shop.name : shop.addr) : 'Не вибрано'}</small></span>${ic('right', 'sm')}</button>
           <div class="co-lbl">Дата доставки</div>
-          <button type="button" class="co-pick" data-a="sheet" data-v="coDay"><span><b>${c.day >= 0 ? days[c.day].toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' }) : 'Дата доставки'}</b><small class="${c.day >= 0 ? '' : 'faint'}">${c.day >= 0 ? (isHome() ? 'Протягом дня, з 08:00 до 20:00' : 'Протягом робочого дня') : 'Не вибрано'}</small></span>${ic('right', 'sm')}</button>
-          <div class="co-lbl">Спосіб оплати</div>
+          <button type="button" class="co-pick" data-a="sheet" data-v="coDay"><span><b>${c.day >= 0 && days[c.day] ? days[c.day].toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' }) : 'Дата доставки'}</b><small class="${c.day >= 0 ? '' : 'faint'}">${c.day >= 0 && days[c.day] ? (isHome() ? 'Протягом дня, з 08:00 до 20:00' : `З 08:00 до 20:00 · замовлення ${days[c.day].orderBy}`) : `Графік для міста ${coCity()}`}</small></span>${ic('right', 'sm')}</button>
+` : ''}
+          ${hasNP ? `${hasReg ? '<div class="co-sub">Розхідники й обладнання · Нова пошта</div>' : ''}<div class="co-lbl np-lbl">${ic('truck', 'sm')}Доставка Новою поштою</div>
+          <button type="button" class="co-pick" data-a="npOpen"><span><b>${npOk(c.np) ? esc(npLine(c.np)) : 'Оберіть відділення, поштомат або адресу'}</b><small class="${npOk(c.np) ? '' : 'faint'}">${npOk(c.np) ? esc(c.np.city + ' · ' + NP_TYPES[c.np.type]) : 'Не вибрано'}</small></span>${ic('right', 'sm')}</button>` : ''}
+          <div class="co-lbl">Спосіб оплати${hasNP ? ' (передоплата)' : ''}</div>
           <div class="co-pays">${Object.entries(pays).map(([k, [t, d]]) => `<button type="button" class="co-pay ${c.pay === k ? 'on' : ''}" data-a="coSet" data-k="pay" data-v="${k}"><span><b>${t}</b><small>${d}</small></span>${c.pay === k ? ic('check') : ''}</button>`).join('')}</div>
           <div class="co-lbl">Коментар до замовлення</div>
           <textarea class="input co-note" placeholder="Текст коментаря" data-in="co.note">${esc(c.note)}</textarea>
@@ -1042,13 +1127,16 @@
         <section class="card co-card co-sum">
           <div class="co-sum-h"><b>Ваше замовлення</b><button type="button" class="co-edit" data-a="tab" data-r="cart" aria-label="Редагувати кошик">${ic('edit')}</button></div>
           <p>Товарів: ${T.sel.length}, сума: ${money(T.sum)} ₴</p>
-          <p>Доставка: <span class="ok-red">0 ₴</span></p>
+          ${hasReg ? `<p>Доставка${hasNP ? ' Mr.Grill' : ''}: <span class="ok-red">0 ₴</span></p>` : ''}
+          ${hasNP ? '<p>Нова пошта: за тарифами перевізника*</p>' : ''}
           ${disc ? `<p>Знижка за промокодом: −${money(disc)} ₴</p>` : ''}
           <div class="co-sum-b"><span class="oc-thumbs">${items.slice(0, 2).map((p, k) => `<span class="${k === 1 && items.length > 2 ? 'more' : ''}"><img src="${p.img}" alt="">${k === 1 && items.length > 2 ? `<em>+${items.length - 2}</em>` : ''}</span>`).join('')}</span>
             <span class="co-pay-t"><small>До сплати:</small><b>${money(pay)} ₴</b></span></div>
         </section>
+        ${hasNP ? '<p class="co-np-note">* Вартість доставки розраховується за тарифами Нової Пошти для вашого населеного пункту. Посилку відправимо після підтвердження оплати.</p>' : ''}
         <button class="btn btn-red btn-xl co-go" type="submit" ${coReady() && T.sel.length ? '' : 'disabled'}>Замовлення підтверджую</button>
-        ${coReady() ? '' : `<p class="co-hint">${!c.shop ? (isHome() ? 'Оберіть адресу доставки' : 'Оберіть торгову точку') : c.day < 0 ? 'Оберіть дату доставки' : 'Заповніть контактні дані'}</p>`}
+        <button class="link-row co-terms" data-a="go" data-r="delivery">${ic('truck', 'sm')}<span>Умови доставки та оплати</span>${ic('right')}</button>
+        ${coReady() ? '' : `<p class="co-hint">${hasReg && !c.shop ? (isHome() ? 'Оберіть адресу доставки' : 'Оберіть торгову точку') : hasReg && c.day < 0 ? 'Оберіть дату доставки' : hasNP && !npOk(c.np) ? 'Оберіть відділення Нової пошти' : 'Заповніть контактні дані'}</p>`}
       </form></div>`;
   }
   function scrOrderOk() {
@@ -1056,7 +1144,7 @@
     return `<div class="screen"><div class="pad" style="min-height:100%;display:flex;flex-direction:column;padding-bottom:calc(var(--safe-bottom) + 16px)">
       <div style="margin:auto 0;text-align:center"><div class="success-ill">${ic('check')}</div>
         <h1 class="h2" style="font-size:28px">Замовлення прийняте</h1>
-        <p class="body-l muted" style="margin:12px 8px 0">№ ${o.id} · ${whenTxt(o)}<br>Ми надішлемо сповіщення, коли машина виїде.</p></div>
+        <p class="body-l muted" style="margin:12px 8px 0">№ ${o.id} · ${whenTxt(o)}<br>${o.np && !o.shop ? 'Відправимо Новою поштою після підтвердження оплати. Номер ТТН надішлемо у сповіщенні.' : o.np ? 'Сповістимо, коли машина виїде, а для посилки Новою поштою надішлемо номер ТТН.' : 'Ми надішлемо сповіщення, коли машина виїде.'}</p></div>
       <button class="btn btn-red" data-a="replaceTo" data-r="order/${o.id}">Деталі замовлення</button>
       <button class="btn btn-ghost" style="margin-top:10px" data-a="tab" data-r="home">На головну</button>
     </div></div>`;
@@ -1110,7 +1198,7 @@
         <button class="nc-t" data-a="go" data-r="product/${p.id}"><b>${esc(p.name)}</b><small>${esc(p.spec || '')}</small></button>
         <div class="nc-foot"><b>${money(p.price)} ₴/${esc(p.unit || 'шт')}</b>
           <button class="nc-ic fav-btn ${isFav(p.id) ? 'on' : ''}" data-a="fav" data-id="${p.id}" aria-label="Обране">${ic('heart', 'sm')}</button>
-          <button class="nc-ic cart" data-a="add" data-id="${p.id}" aria-label="В кошик">${ic('cart', 'sm')}${inCart(p.id) ? `<span class="badge">${inCart(p.id)}</span>` : ''}</button></div>
+          <button class="nc-ic cart" data-a="add" data-id="${p.id}" aria-label="В кошик">${ic('cart', 'sm')}</button></div>
       </div>
     </div>`;
   }
@@ -1119,11 +1207,20 @@
     if (U.ordShop) list = list.filter(o => o.shop === U.ordShop);
     if (U.ordFrom) list = list.filter(o => o.date >= U.ordFrom);
     if (U.ordTo) list = list.filter(o => o.date <= U.ordTo);
+    /* Швидкі фільтри за статусом із лічильниками */
+    const ST_F = [['all', 'Всі', () => true], ['active', 'Активні', o => ACTIVE.includes(o.status)], ['done', 'Отримані', o => o.status === 'done'], ['cancel', 'Скасовані', o => o.status === 'cancel']];
+    const stCur = ST_F.find(f => f[0] === (U.ordSt || 'all'));
+    const stChips = `<div class="chips ord-st">${ST_F.map(([k, t, fn]) => `<button class="chip ${stCur[0] === k ? 'on' : ''}" data-a="ordSt" data-v="${k}">${t}<i>${list.filter(fn).length}</i></button>`).join('')}</div>`;
+    const total = list.length;
+    list = list.filter(stCur[2]);
     const shop = U.ordShop ? shopById(U.ordShop) : null;
-    const any = U.ordShop || U.ordFrom || U.ordTo;
+    const any = U.ordShop || U.ordFrom || U.ordTo || stCur[0] !== 'all';
     const dt = (k, label) => `<label class="of-date ${U[k] ? 'set' : ''}"><span>${U[k] ? fmtDate(U[k]) : label}</span>${ic('calendar', 'sm')}<input type="date" data-in="${k}" data-re="1" value="${U[k] || ''}" aria-label="${label}"></label>`;
     const nF = [U.ordShop, U.ordFrom || U.ordTo].filter(Boolean).length;
     return `<div class="screen with-tabs">${topbar('Мої замовлення', `<button class="icon-btn of-tgl ${U.ordF || nF ? 'on' : ''}" data-a="ordF" aria-label="Фільтр">${ic('filter')}${nF ? `<span class="badge">${nF}</span>` : ''}</button>`)}
+      ${(() => { const news = D.PRODUCTS.filter(p => p.isNew && !p.out && forMode(p)); return news.length ? `<div class="nhead pad"><b>Новинки</b><small>(${news.length})</small></div><div class="hscroll ncards">${news.map(ncard).join('')}</div>` : ''; })()}
+      <p class="ord-found pad">Знайдено <b>${list.length} ${plural(list.length, 'замовлення', 'замовлення', 'замовлень')}</b>${stCur[0] !== 'all' ? ` з ${total}` : ''}</p>
+      ${stChips}
       ${U.ordF ? `<div class="pad of">` : '<div hidden>'}
         <div class="of-head"><b>Фільтр замовлення</b>${any ? '<button data-a="ordClear">Очистити</button>' : '<span>Очистити</span>'}</div>
         <div class="of-dates">${dt('ordFrom', 'Дата від')}${dt('ordTo', 'Дата до')}</div>
@@ -1148,7 +1245,7 @@
             ${i < 3 ? `<i style="position:absolute;left:10px;top:24px;bottom:2px;width:2px;background:${i + 1 < stp ? 'var(--accent)' : 'var(--bg-card-2)'}"></i>` : ''}
             <span class="body-m ${i + 1 <= stp ? '' : 'faint'}">${t[0]}${i + 1 === stp && o.status !== 'done' ? `<span class="body-s muted" style="display:block">${whenTxt(o)}</span>` : ''}</span></div>`).join('')}</div>` : '<p class="body-m muted" style="margin:12px 0 0">Замовлення скасоване. Гроші за онлайн-оплату повертаються протягом 3 банківських днів.</p>'}
         </div>
-        <div class="card" style="padding:4px 16px"><div class="kv"><span>Адреса</span><span>${shop ? esc(shop.addr) : '—'}</span></div><div class="kv"><span>Доставка</span><span>${whenTxt(o)}</span></div><div class="kv" style="border:0"><span>Оплата</span><span>${S.paid.includes(o.id) ? '<span class="ok">Оплачено</span>' : rcpt(o.id) ? 'Квитанція на перевірці' : 'Не оплачено'}</span></div></div>
+        <div class="card" style="padding:4px 16px">${shop || !o.np ? `<div class="kv"><span>Адреса</span><span>${shop ? esc(shop.addr) : '—'}</span></div>` : ''}${o.np ? `<div class="kv"><span>Нова пошта</span><span>${esc(o.np.city + ', ' + npLine(o.np))}</span></div>` : ''}<div class="kv"><span>Доставка</span><span>${whenTxt(o)}</span></div><div class="kv" style="border:0"><span>Оплата</span><span>${S.paid.includes(o.id) ? '<span class="ok">Оплачено</span>' : rcpt(o.id) ? 'Квитанція на перевірці' : 'Не оплачено'}</span></div></div>
         ${!isHome() && !S.paid.includes(o.id) && ACTIVE.includes(o.status) ? `<div class="card ord-pay"><div class="op-t"><b>Оплата за рахунком</b><small>Завантажте рахунок, оплатіть у своєму банку й надішліть нам квитанцію</small></div>
           <button class="btn btn-ghost btn-sm" data-a="download" data-id="${o.id}">${ic('download', 'sm')}Завантажити рахунок</button>
           ${rcpt(o.id) ? rcptDone(o) : rcptUp(o, 'btn btn-outline btn-sm')}</div>` : ''}
@@ -1240,7 +1337,6 @@
         <button class="row" data-a="sheet" data-v="city"><span class="ri">${ic('pin')}</span><span class="rt">Місто</span><span class="val">${S.city || 'Не обрано'}</span>${ic('right', 'sm')}</button>
         <div class="row"><span class="ri">${ic('bell')}</span><span class="rt">Сповіщення</span><button class="switch ${S.push ? 'on' : ''}" data-a="push" aria-label="Сповіщення"></button></div>
         <button class="row" data-a="introShow"><span class="ri">${ic('info')}</span><span class="rt">Підказки першого запуску<small>Переглянути ще раз</small></span>${ic('right', 'sm')}</button>
-        <div class="row"><span class="ri">${NET_IC}</span><span class="rt">Демо: без інтернету<small>Лише для прототипу — показує офлайн-стани</small></span><button class="switch ${U.offline ? 'on' : ''}" data-a="demoOffline" aria-label="Демо без інтернету"></button></div>
       </div>`;
   }
   function scrProfileEdit() {
@@ -1412,7 +1508,7 @@
   function scrMenu() {
     const u = S.user;
     if (isHome()) return scrMenuHome();
-    const more = [['business', 'Прокачай точку'], ['price', 'Завантажити прайс', 'data-a="sheet" data-v="price"'], ['catalog', 'Каталог'], ['sets', 'Стартовий набір'], ['rent', 'Оренда обладнання'], ['about', 'Про нас'], ['policy', 'Політика конфіденційності'], ['terms', 'Угода користувача'], ['settings', 'Налаштування']];
+    const more = [['business', 'Прокачай точку'], ['price', 'Завантажити прайс', 'data-a="priceOpen"'], ['catalog', 'Каталог'], ['sets', 'Стартовий набір'], ['rent', 'Оренда обладнання'], ['about', 'Про нас'], ['policy', 'Політика конфіденційності'], ['terms', 'Угода користувача'], ['settings', 'Налаштування']];
     return `<div class="screen with-tabs menu-scr">
       <div class="brandbar">${logo()}<button class="icon-btn" data-a="go" data-r="notifs" aria-label="Сповіщення">${ic('bell')}${unread() ? '<i class="dot"></i>' : ''}</button></div>
       <div class="pad">
@@ -1422,6 +1518,7 @@
         </button>
         <div class="mgroup">
           ${menuRow('orders', ic('orders'), 'Мої замовлення', u ? '' : 'data-a="toLogin"')}
+          ${menuRow('shops', ic('store'), 'Мої торгові точки', u ? '' : 'data-a="toLogin"')}
           ${menuRow('business', ic('briefcase'), 'Почати бізнес')}
           ${menuRow('', ic('phone'), 'Звʼязок з менеджером', 'data-a="sheet" data-v="manager"')}
           ${menuRow('feedback', ic('msg'), 'Зворотній звʼязок')}
@@ -1542,16 +1639,72 @@
     return !!brandOf(d) && d.length === 16 && !!m && +m[1] >= 1 && +m[1] <= 12 && /^\d{3}$/.test(c.cvv);
   }
 
-  function scrDelivery() {
-    return `<div class="screen dlv-page">${topbar('Доставка')}
+  /* Прайс-лист у PDF для обраного міста */
+  const PRICE_K = { 'Київ': 1, 'Львів': 1.02, 'Одеса': 1.02, 'Дніпро': 1.02, 'Харків': 1.04, 'Полтава': 1.03, 'Вінниця': 1.02 };
+  function scrPrice() {
+    const city = U.priceCity || S.city || 'Київ', k = PRICE_K[city] || 1.04;
+    const groups = catsNow().filter(c => c.id !== 'sets').map(c => [c, D.PRODUCTS.filter(p => forMode(p) && p.cat === c.id && !p.isGift)]).filter(([, l]) => l.length);
+    return `<div class="screen price-page">${topbar('Прайс-лист')}
       <div class="pad">
-        <div class="dlv-photo"><img src="img/hero-delivery.jpg" alt="Доставка Mr.Grill"></div>
-        <p class="dlv-lead">Доставка здійснюється власною службою доставки машиною-рефрижератором до торгової точки (до місця куди може підʼїхати вантажне авто)</p>
-        <div class="dlv-note">${ic('info')}<b>Примітка:</b></div>
-        <p class="body-m muted">Доставка здійснюється протягом дня, в межах графіка роботи торгової точки, зазначеного Вами при реєстрації.</p>
-        <p class="body-m muted">У звʼязку з великою кількістю доставок, на жаль, немає можливості попереджати клієнта про точний час доставки. Тому в день доставки на Вашій торговельній точці повинен бути присутнім співробітник, який зможе прийняти товар.</p>
+        <div class="price-doc card">
+          <div class="pd-top">${logo()}<span><b>Прайс-лист</b><small>м. ${city} · дійсний з 22.12.2026</small></span></div>
+          <p class="pd-note">Оптові ціни з ПДВ, ₴. Мінімальне замовлення — 1 500 ₴, доставка безкоштовна.</p>
+          ${groups.map(([c, l]) => `<div class="pl-cat">${esc(c.name)}</div>${l.map(p => `<div class="pl-row"><span>${esc(p.name)}<small>${esc(packsOf(p).map(x => x.t + (x.n > 1 ? ' ' + x.note : '')).join(' · '))}</small></span><b>${money(p.price * k)}</b><i>₴/${p.unit}</i></div>`).join('')}`).join('')}
+          <div class="pd-sets"><div class="pl-cat">Набори</div>${D.SETS.map(x => `<div class="pl-row"><span>${esc(x.name)}<small>${x.count} позицій</small></span><b>${money(x.price * k)}</b><i>₴/набір</i></div>`).join('')}</div>
+          <p class="pd-foot">Ціни можуть змінюватися. Актуальні — у застосунку та на mrgrill.ua.</p>
+        </div>
       </div>
-      <div class="bottom-cta static"><button class="btn btn-outline btn-xl" data-a="sheet" data-v="dlvMore">Детальніше</button></div>
+      <div class="bottom-cta"><button class="btn btn-red btn-xl" data-a="pricePrint">${ic('download', 'sm')}Зберегти PDF</button></div>
+    </div>`;
+  }
+  /* Доставка та оплата — як mrgrill.ua/delivery-and-payment: графік залежить від міста */
+  const WAREHOUSES = ['Київ', 'Львів', 'Одеса', 'Дніпро', 'Полтава', 'Вінниця'];
+  const DLV_SCHED = {
+    'Київ': [['ПН', '18:00', 'ВТ'], ['ВТ', '18:00', 'СР'], ['СР', '18:00', 'ЧТ'], ['НД', '17:00', 'ПН']],
+    'Львів': [['ПН', '17:00', 'ВТ'], ['СР', '17:00', 'ЧТ'], ['ЧТ', '17:00', 'ПТ']],
+    'Одеса': [['ПН', '17:00', 'ВТ'], ['ВТ', '17:00', 'СР'], ['ЧТ', '17:00', 'ПТ']],
+    'Дніпро': [['ПН', '17:00', 'ВТ'], ['СР', '17:00', 'ЧТ'], ['ПТ', '17:00', 'СБ']],
+    'Харків': [['ПН', '17:00', 'ВТ'], ['СР', '17:00', 'ЧТ']],
+    'Полтава': [['ВТ', '17:00', 'СР'], ['ЧТ', '17:00', 'ПТ']],
+    'Вінниця': [['ПН', '17:00', 'ВТ'], ['СР', '17:00', 'ЧТ']],
+  };
+  const PAY_METHODS = [
+    ['truck', 'При отриманні', 'Оплачуйте замовлення водію при отриманні. Якщо з готівкою складно — скажіть менеджеру, і він надішле посилання на оплату онлайн.'],
+    ['card', 'WayForPay', 'Карткою будь-якого банку за посиланням. Посилання прийде в SMS після оформлення замовлення. Після оплати прикріпіть квитанцію за інструкцією.'],
+    ['doc', 'Розрахунковий рахунок', 'Через касу будь-якого банку. Реквізити прийдуть у SMS та на пошту після оформлення. Після оплати обовʼязково надішліть квитанцію.'],
+    ['calendar', 'Розстрочка', 'Для обладнання: «Оплата частинами» від monobank (до 3 місяців) та миттєва розстрочка від ПриватБанку (до 25 місяців).'],
+  ];
+  function scrDelivery() {
+    const city = S.city || 'Київ', sched = DLV_SCHED[city] || DLV_SCHED['Київ'], wh = WAREHOUSES.includes(city), tab = U.dlvTab || 'dlv';
+    const tabs = [['dlv', 'Доставка'], ['pay', 'Оплата'], ['ret', 'Повернення']];
+    let body = '';
+    if (tab === 'dlv') body = `
+      <div class="dlv-sched card">
+        <div class="ds-head"><span>Замовте</span><span></span><span>Привеземо</span></div>
+        ${sched.map(([d, t, to]) => `<div class="ds-row"><span><b>${d}</b><small>до ${t}</small></span>${ic('arrow', 'sm')}<span><b>${to}</b><small>08:00–20:00</small></span></div>`).join('')}
+      </div>
+      <div class="dlv-facts">
+        <div class="dlv-fact">${ic('gift')}<span><b>Безкоштовно від 1 500 ₴</b><small>Це і мінімальна сума замовлення</small></span></div>
+        <div class="dlv-fact">${ic('clock')}<span><b>З 08:00 до 20:00</b><small>Точного часу не попереджаємо — у день доставки на точці має бути відповідальна особа</small></span></div>
+        <div class="dlv-fact">${ic('truck')}<span><b>Власні рефрижератори</b><small>Привеземо до точки, куди може підʼїхати вантажне авто, з дотриманням температури</small></span></div>
+      </div>
+      <div class="dlv-note2">${ic('info', 'sm')}<p>${wh ? `У місті ${city} є наш склад, тож можемо привезти й додому — до підʼїзду протягом дня.` : `Додому возимо лише в містах, де є наші склади: ${WAREHOUSES.join(', ')}.`}</p></div>
+      <div class="dlv-note2">${NP_DOT}<p><b>Розхідні матеріали й обладнання</b> відправляємо Новою поштою по всій Україні після передоплати, за тарифами перевізника.</p></div>`;
+    if (tab === 'pay') body = `
+      <p class="body-m muted" style="margin:4px 0 12px">Оберіть спосіб під час оформлення замовлення й дотримуйтесь інструкцій.</p>
+      <div class="pay-ms">${PAY_METHODS.map(([i, t, d]) => `<div class="pay-m card"><span class="pm-ic">${ic(i)}</span><span><b>${t}</b><small>${d}</small></span></div>`).join('')}</div>
+      <div class="dlv-note2">${ic('info', 'sm')}<p>При безготівковій оплаті замовлення відвантажимо після надходження коштів.</p></div>`;
+    if (tab === 'ret') body = `
+      <div class="card ret-card"><p>Згідно з Постановою КМУ від 19.03.1994 № 172 продовольчі товари належної якості не підлягають обміну чи поверненню.</p>
+      <p><b>Тому перевіряйте замовлення при водієві</b> — кількість і якість, до того як підписати накладну.</p>
+      <p>Якщо є питання щодо якості — зателефонуйте у відділ продажу або напишіть нам.</p></div>
+      <button class="btn btn-outline btn-xl" style="margin-top:16px" data-a="go" data-r="feedback">${ic('msg', 'sm')}Написати нам</button>`;
+    return `<div class="screen dlv-page with-tabs">${topbar('Доставка та оплата')}
+      <div class="pad">
+        <button class="dlv-city card" data-a="sheet" data-v="city">${ic('pin')}<span><small>Ваше місто</small><b>${city}</b></span>${ic('right', 'sm')}</button>
+        <div class="seg seg3 dlv-tabs">${tabs.map(([k, t]) => `<button type="button" class="${tab === k ? 'on' : ''}" data-a="dlvTab" data-v="${k}">${t}</button>`).join('')}</div>
+        ${body}
+      </div>
     </div>`;
   }
   const LEGAL = {
@@ -1639,7 +1792,7 @@
       <button class="btn btn-red" data-a="scanDemo">Відсканувати (демо)</button>`;
     if (s.v === 'coShop') h = `<h3>${isHome() ? 'Адреса доставки' : 'Торгова точка'}</h3>${S.shops.map(sh => `<button class="opt ${U.co.shop === sh.id ? 'on' : ''}" data-a="coPick" data-k="shop" data-v="${sh.id}"><span>${esc(sh.name)}<span class="body-s muted" style="display:block">${esc(sh.addr)}</span></span><span class="radio"></span></button>`).join('')}
       <button class="opt" data-a="go" data-r="shop-edit/new" style="color:var(--accent)"><span>${ic('plus', 'sm')} ${isHome() ? 'Додати адресу' : 'Додати точку'}</span></button>`;
-    if (s.v === 'coDay') h = `<h3>Дата доставки</h3><p class="body-m muted" style="margin:-6px 0 12px">Точний час доставки ми не прогнозуємо — водій приїде протягом дня.</p>${deliveryDays().map((d, i) => `<button class="opt ${U.co.day === i ? 'on' : ''}" data-a="coPick" data-k="day" data-v="${i}"><span style="text-transform:capitalize">${d.toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' })}</span><span class="radio"></span></button>`).join('')}`;
+    if (s.v === 'coDay') h = `<h3>Дата доставки</h3><p class="body-m muted" style="margin:-6px 0 12px">${isHome() ? 'Точний час доставки ми не прогнозуємо — водій приїде протягом дня.' : `Графік для міста ${coCity()}. Привеземо з 08:00 до 20:00 — точного часу не попереджаємо, тож на точці має бути відповідальна особа.`}</p>${deliveryDays().map((d, i) => `<button class="opt ${U.co.day === i ? 'on' : ''}" data-a="coPick" data-k="day" data-v="${i}"><span class="co-dopt"><span>${d.toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, x => x.toUpperCase())}</span>${d.orderBy ? `<small>Оформіть до ${d.orderBy.replace(/ до /, ', ')}</small>` : ''}</span><span class="radio"></span></button>`).join('')}${isHome() ? '' : `<button class="link-row" data-a="go" data-r="delivery" style="font-size:15px">Увесь графік доставки${ic('right', 'sm')}</button>`}`;
     if (s.v === 'ordFilter') h = `<h3>Фільтр замовлень</h3><div class="list-title" style="margin:0 4px 8px">${isHome() ? 'Адреса доставки' : 'Торговельна точка'}</div>
       <button class="opt ${!U.ordShop ? 'on' : ''}" data-a="pickOrdShop" data-v="">${isHome() ? 'Усі адреси' : 'Усі точки'}<span class="radio"></span></button>
       ${S.shops.map(sh => `<button class="opt ${U.ordShop === sh.id ? 'on' : ''}" data-a="pickOrdShop" data-v="${sh.id}"><span>${esc(sh.name)}<span class="body-s muted" style="display:block">${esc(sh.addr)}</span></span><span class="radio"></span></button>`).join('')}`;
@@ -1667,9 +1820,9 @@
       <p class="body-s muted" style="margin-top:14px">Якість продукції перевіряйте при отриманні разом із водієм. Харчові продукти належної якості поверненню не підлягають (Постанова КМУ від 19.03.1994 № 172).</p>`;
     if (s.v === 'setBuy') {
       const p = byId[s.id]; if (s.size == null) s.size = cfgOf(p).size;
-      h = `<div class="sb-prod"><span class="wr-img"><img src="${p.img}" alt=""></span><div><b>Набір<br>${esc(p.name.replace(/^Набір\s*/, ''))}</b><small>${p.count} позицій на ${p.per} хот-догів</small></div></div>
-        <div class="sb-q">На скільки хот-догів?</div>
-        ${MULT.map((m, i) => { const t = setTotal(p, i); return `<button class="sb-opt ${s.size === i ? 'on' : ''}" data-a="setPick" data-v="${i}"><span class="radio ${s.size === i ? 'on' : ''}"></span><span class="sb-t"><b>На ${p.per * m} хот-догів</b><small>≈ ${Math.round(t / (p.per * m))}₴ за один хот-дог</small></span><b class="sb-p">${money(t)} ₴</b></button>`; }).join('')}
+      h = `<div class="sb-prod"><span class="wr-img"><img src="${p.img}" alt=""></span><div><b>Набір<br>${esc(p.name.replace(/^Набір\s*/, ''))}</b><small>${p.count} позицій на ${p.per} ${perW(p, p.per)}</small></div></div>
+        <div class="sb-q">На скільки ${perW(p, 5)}?</div>
+        ${MULT.map((m, i) => { const t = setTotal(p, i); return `<button class="sb-opt ${s.size === i ? 'on' : ''}" data-a="setPick" data-v="${i}"><span class="radio ${s.size === i ? 'on' : ''}"></span><span class="sb-t"><b>На ${p.per * m} ${perW(p, p.per * m)}</b><small>≈ ${Math.round(t / (p.per * m))}₴ ${per1(p)}</small></span><b class="sb-p">${money(t)} ₴</b></button>`; }).join('')}
         <button class="sb-edit" data-a="setEdit" data-id="${p.id}">${ic('edit', 'sm')}Змінити склад</button>
         <button class="btn btn-red btn-xl" data-a="setAdd" data-id="${p.id}" data-size="${s.size}">У кошик <i class="sb-dot"></i> ${money(setTotal(p, s.size))} ₴</button>`;
     }
@@ -1709,19 +1862,51 @@
           ? `<div class="ac-res no">${ic('info')}<span><b>Поки не возимо додому</b>Зателефонуйте у відділ продажу — запропонуємо найближчий варіант.</span></div><a class="btn btn-outline" href="tel:${SALES_TEL}" style="text-decoration:none">${ic('phone', 'sm')}${SALES_TEL_T}</a>`
           : `<div class="ac-res ok">${ic('check')}<span><b>Доставляємо в м. ${c}</b>Замовте до 18:00 — привеземо завтра. Безкоштовно від 1500 ₴.</span></div><button class="btn btn-red" data-a="acOk" data-v="${c}">Обрати ${c} і перейти до каталогу</button>`}`;
     }
-    return `<div class="scrim" data-a="closeSheet"></div><div class="sheet" role="dialog">${h}</div>`;
+    if (s.v === 'np') h = npSheet();
+    if (s.v === 'price') {
+      h = `<div class="sh-head"><h3>Оберіть ваше місто</h3><button class="icon-btn" data-a="closeSheet" aria-label="Закрити">${ic('close')}</button></div>
+        <div class="pr-info">${ic('truck', 'sm')}<span>Оберіть місто й отримайте актуальний прайс-лист у PDF.</span></div>
+        ${D.CITIES.map(c => `<button class="opt ${s.city === c ? 'on' : ''}" data-a="priceCity" data-v="${c}">${c}<span class="radio"></span></button>`).join('')}
+        <button class="btn btn-red btn-xl" style="margin-top:16px" data-a="priceGet">${ic('download', 'sm')}Завантажити прайс</button>`;
+    }
+    if (s.v === 'notify') {
+      const p = byId[s.id], w = (S.watch || {})[s.id];
+      h = `<div class="bs-head"><span class="bs-img"><img src="${p.img}" alt=""></span><span><b>${esc(p.name)}</b><small class="nt-oos">Немає в наявності</small></span><button class="icon-btn" data-a="closeSheet" aria-label="Закрити">${ic('close')}</button></div>
+        <h3 class="nt-h">Повідомити, коли зʼявиться?</h3>
+        <p class="nt-p">Надішлемо одне повідомлення, щойно товар повернеться на склад.</p>
+        <div class="bs-list">
+          <button class="bs-row" data-a="ntTog" data-v="push"><span><span class="bs-t">Сповіщення в застосунку</span><span class="bs-p">Прийде на цей телефон</span></span><i class="switch red ${s.push ? 'on' : ''}"></i></button>
+          <button class="bs-row" data-a="ntTog" data-v="mail"><span><span class="bs-t">Лист на пошту</span><span class="bs-p">Якщо сповіщення вимкнені</span></span><i class="switch red ${s.mail ? 'on' : ''}"></i></button>
+        </div>
+        ${s.mail ? `<div class="field nt-mail"><input id="nt-email" class="input ${s.err ? 'err' : ''}" type="email" inputmode="email" autocomplete="email" placeholder="Ел. пошта" aria-label="Електронна пошта" value="${esc(s.email || '')}"></div>${s.err ? `<div class="field-err">${s.err}</div>` : ''}` : ''}
+        <div class="nt-foot">
+          <button class="btn btn-red" data-a="ntSave" ${!s.push && !s.mail ? 'disabled' : ''}>${w ? 'Зберегти' : 'Повідомити про наявність'}</button>
+          ${w ? `<button class="btn btn-ghost" data-a="ntOff">Не повідомляти</button>` : ''}
+        </div>`;
+    }
+    if (s.v === 'buy') {
+      const p = byId[s.id], packs = packsOf(p), unit = p.isSet ? setTotal(p, 0) : p.price, pk = packs[s.pack] || packs[0];
+      h = `<div class="bs-head"><span class="bs-img"><img src="${p.img}" alt=""></span><b>${esc(p.name)}</b></div>
+        <div class="bs-title">Фасування</div>
+        <div class="bs-list">${packs.map((x, i) => `<button class="bs-row" data-a="buyPack" data-v="${i}"><span><span class="bs-t">${esc(x.t)}${x.n > 1 || p.isSet ? ` (${esc(x.note)})` : ''}</span><span class="bs-p">${money(unit * x.n)} ₴</span></span><i class="switch red ${s.pack === i ? 'on' : ''}"></i></button>`).join('')}</div>
+        <div class="bs-foot">
+          <div class="bs-sum"><span>Разом:</span><b>${money(unit * pk.n * s.qty)} ₴</b></div>
+          <div class="bs-act"><div class="bs-qty"><button data-a="buyQty" data-v="-1" aria-label="Менше" ${s.qty <= 1 ? 'disabled' : ''}>${ic('minus')}</button><span>${s.qty}</span><button data-a="buyQty" data-v="1" aria-label="Більше">${ic('plus')}</button></div><button class="btn btn-red" data-a="buySheet">Купити</button></div>
+        </div>`;
+    }
+    return `<div class="scrim" data-a="closeSheet"></div><div class="sheet${s.v === 'buy' || s.v === 'notify' ? ' buy-sheet' : ''}${s.v === 'np' ? ' np-sheet' : ''}" role="dialog">${h}</div>`;
   }
 
   /* ---------------- Рендер ---------------- */
   const SCREENS = {
     intro: scrIntro, welcome: scrWelcome, feedback: scrFeedback, 'fb-ok': scrFeedbackOk, auth: scrAuth, 'reg-ok': scrRegOk, recover: scrRecover, 'recover-code': scrRecover, 'recover-new': scrRecover,
-    home: () => (isHome() ? scrHomeB2C() : scrHome()), how: scrHow, why: scrWhy, pay: scrPayHome, catalog: scrCatalog, cat: scrCategory, sets: scrSets, product: scrProduct, review: scrReview, 'review-ok': scrReviewOk,
+    home: () => (isHome() ? scrHomeB2C() : scrHome()), how: scrHow, price: scrPrice, why: scrWhy, pay: scrPayHome, catalog: scrCatalog, cat: scrCategory, sets: scrSets, product: scrProduct, review: scrReview, 'review-ok': scrReviewOk,
     search: scrSearch, cart: scrCart, checkout: scrCheckout, 'order-ok': scrOrderOk, orders: scrOrders, order: scrOrder,
     favs: scrFavs, notifs: scrNotifs, faq: scrFaq, profile: scrProfile, 'profile-edit': scrProfileEdit, shops: () => (isHome() ? scrAddrs() : scrShops()),
     'shop-edit': () => (isHome() ? scrAddrEdit() : scrShopEdit()), 'shop-intro': scrShopIntro, account: scrAccount, 'card-add': scrCardAdd, settings: scrSettings, reviews: scrReviews, 'shop-format': scrShopFormat, invoices: scrInvoices, menu: scrMenu, delivery: () => (isHome() ? scrDeliveryHome() : scrDelivery()), about: scrAbout, policy: () => scrLegal('policy'), terms: () => scrLegal('terms'),
     regular: scrRegular, rent: () => scrInfo('rent'), business: () => scrInfo('business'), recipes: () => scrInfo('recipes'),
   };
-  const NO_TABS = ['intro', 'welcome', 'feedback', 'fb-ok', 'how', 'why', 'pay', 'auth', 'reg-ok', 'recover', 'recover-code', 'recover-new', 'product', 'review', 'checkout', 'order-ok', 'profile-edit', 'shop-edit', 'shop-intro', 'shop-format', 'shops', 'reviews', 'review-ok', 'account', 'card-add', 'settings'];
+  const NO_TABS = ['intro', 'price', 'welcome', 'feedback', 'fb-ok', 'how', 'why', 'pay', 'auth', 'reg-ok', 'recover', 'recover-code', 'recover-new', 'product', 'review', 'checkout', 'order-ok', 'profile-edit', 'shop-edit', 'shop-intro', 'shop-format', 'shops', 'reviews', 'review-ok', 'account', 'card-add', 'settings'];
 
   /* ---------- Мікроанімації: порівнюємо стан до й після перемальовування ---------- */
   const TOG = '.switch, .check, .radio, .fav-btn, .day, .dday, .faq-item, .opt, .mode-opt, .sb-opt';
@@ -1782,6 +1967,72 @@
       setTimeout(() => ov.querySelectorAll('.closing').forEach(e => e.remove()), 260);
     }
   }
+
+  /* ---------- Підказки першого запуску: затемнення + пояснення блоку ---------- */
+  const TOURS = {
+    home: () => [
+      { sel: '.home-head > button:first-child', t: $app.querySelector('.home-head [data-v="coShop"]') ? 'Торгова точка' : 'Місто доставки',
+        d: $app.querySelector('.home-head [data-v="coShop"]') ? 'Оберіть, на яку точку везти замовлення. Від неї залежать графік і умови доставки, змінити можна будь-коли.' : 'Оберіть місто, і ми покажемо, коли зможемо привезти замовлення.' },
+      { sel: '.restock', t: 'Час поповнити запаси',
+        d: isHome() ? 'Коли від останнього замовлення минає тиждень, нагадаємо про нього тут. «Повторити» покладе ті самі товари в кошик одним натиском.' : 'Коли від останнього замовлення минає тиждень, нагадаємо про нього тут. «Повторити» покладе ті самі товари в кошик, а «Регулярно» налаштує автоматичне нагадування за графіком.' },
+      { sel: '.hscroll .pcard', t: 'Картка товару', d: 'Ціна в кружечку вказана за одну штуку. Під назвою розміри: D — діаметр, L — довжина, далі вага упаковки. Сердечко додає товар в «Обране».' },
+      { sel: '.tabbar [data-r="menu"]', t: 'Розділ «Ще»', d: 'Доставка й оплата, акції, звʼязок з менеджером і відповіді на часті питання.', pad: 2 },
+    ],
+    catalog: () => [
+      { sel: '[data-r="cat/last"]', t: 'Останній шанс', d: 'Товари, які скоро виводимо з асортименту. Поки є залишки, їх можна замовити, часто зі знижкою.' },
+    ],
+    cart: () => [
+      { sel: '.selrow', t: 'Вибір товарів', d: 'Оформлюються лише відмічені товари. Зніміть позначку, і товар залишиться в кошику на потім.' },
+      { sel: '.cart-total', t: 'Мінімальне замовлення', d: cartTotals().sum >= MIN_ORDER ? 'Мінімальна сума замовлення — 1 500 ₴. Смужка показує, скільки до неї лишилось. Зараз вона заповнена, тож доставка безкоштовна.' : 'Мінімальна сума замовлення — 1 500 ₴. Смужка показує, скільки ще лишилось. Щойно вона заповниться, доставка буде безкоштовною.' },
+    ],
+    product: () => [
+      { sel: '.tour-pack', t: 'Фасовка', d: 'Оберіть, як купувати: поштучно чи цілим ящиком. Сума на кнопці «Купити» перерахується автоматично.' },
+    ],
+  };
+  function tourCheck(name) {
+    clearTimeout(U.tourT);
+    if (U.tour && U.tour.k !== name) U.tour = null;
+    if (U.tour) return drawCoach();
+    const sc = $app.querySelector(':scope > .screen');
+    if (!TOURS[name] || (S.tours || {})[name] || U.sheet || !sc || sc.classList.contains('sk-screen')) return removeCoach();
+    U.tourT = setTimeout(() => {
+      if (parts()[0] !== name || U.sheet || U.tour) return;
+      const steps = TOURS[name]().filter(st => $app.querySelector(st.sel));
+      if (!steps.length) return;
+      U.tour = { k: name, i: 0, steps };
+      drawCoach();
+    }, 700);
+  }
+  function removeCoach() { const c = $app.querySelector(':scope > .coach'); if (c) { c.classList.add('cm-out'); setTimeout(() => c.remove(), 250); } }
+  function drawCoach() {
+    const T = U.tour, st = T && T.steps[T.i];
+    const el = st && $app.querySelector(st.sel);
+    if (!el) { if (T && T.i < T.steps.length - 1) { T.i++; return drawCoach(); } return tourEnd(); }
+    const sc = $app.querySelector(':scope > .screen');
+    if (sc && sc.contains(el)) { /* прокручуємо, щоб блок був у верхній третині екрана */
+      const k = $app.getBoundingClientRect().width / $app.offsetWidth;
+      sc.scrollTop += (el.getBoundingClientRect().top - sc.getBoundingClientRect().top) / k - 150;
+    }
+    const a = $app.getBoundingClientRect(), k = a.width / $app.offsetWidth, r = el.getBoundingClientRect();
+    const pad = st.pad != null ? st.pad : 6, W = $app.offsetWidth, H = $app.offsetHeight;
+    /* рамка не виходить за краї екрана: широкі блоки підсвічуються з відступом 8px */
+    const x0 = Math.max(8, (r.left - a.left) / k - pad), x1 = Math.min(W - 8, (r.right - a.left) / k + pad);
+    const y0 = Math.max(8, (r.top - a.top) / k - pad), y1 = Math.min(H - 8, (r.bottom - a.top) / k + pad);
+    const x = x0, y = y0, w = x1 - x0, h = y1 - y0;
+    const rad = (parseFloat(getComputedStyle(el).borderTopLeftRadius) || 16) + pad;
+    let c = $app.querySelector(':scope > .coach');
+    if (!c) { c = document.createElement('div'); c.className = 'coach'; c.innerHTML = '<div class="cm-hole"></div><div class="cm-tip"></div>'; $app.appendChild(c); }
+    const hole = c.querySelector('.cm-hole'), tip = c.querySelector('.cm-tip');
+    Object.assign(hole.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', borderRadius: Math.min(rad, h / 2) + 'px' });
+    const last = T.i === T.steps.length - 1, below = H - (y + h) > 230 || y < 230;
+    tip.className = 'cm-tip ' + (below ? 'below' : 'above');
+    tip.style.top = below ? (y + h + 14) + 'px' : ''; tip.style.bottom = below ? '' : (H - y + 14) + 'px';
+    tip.style.setProperty('--ax', Math.max(28, Math.min(W - 60, x + w / 2 - 16)) + 'px');
+    tip.innerHTML = `<i class="cm-arrow"></i>${T.steps.length > 1 ? `<span class="cm-step">${T.i + 1} з ${T.steps.length}</span>` : ''}<b>${st.t}</b><p>${st.d}</p>
+      <div class="cm-foot">${last ? '<span></span>' : '<button class="link" data-a="tourEnd">Пропустити</button>'}<button class="btn btn-red btn-sm" data-a="tourNext">${last ? 'Зрозуміло' : 'Далі'}</button></div>`;
+    tip.classList.remove('cm-pop'); void tip.offsetWidth; tip.classList.add('cm-pop');
+  }
+  function tourEnd() { if (U.tour) { S.tours = Object.assign({}, S.tours, { [U.tour.k]: true }); save(); } U.tour = null; removeCoach(); }
 
   function render(fresh) {
     const name = parts()[0];
@@ -1852,6 +2103,7 @@
     if (focused) { const el = $app.querySelector(`[data-in="${focused}"]`); if (el) { el.focus(); const v = el.value; try { el.setSelectionRange(v.length, v.length); } catch (e) { } } }
     if (name === 'feedback') fbSync();
     if (name === 'search' && fresh) { const q = document.getElementById('q'); if (q) setTimeout(() => q.focus({ preventScroll: true }), 50); }
+    tourCheck(name);
   }
 
   /* ---------- Завантаження, офлайн ---------- */
@@ -1877,6 +2129,17 @@
   window.addEventListener('online', () => { U.offline = false; render(); });
 
   /* ---------------- Кошик: дії ---------------- */
+  /* Заміна відсутнього товару: прибираємо його з кошика й повертаємося в кошик */
+  function swapDone(newKey) {
+    const sw = U.swap;
+    if (!sw) return false;
+    U.swap = null;
+    delete S.cart[sw.key]; if (S.sel) delete S.sel[sw.key]; if (S.rep) delete S.rep[sw.key]; save();
+    const nm = byId[String(newKey).split('|')[0]].name;
+    U.stack = ['cart']; U.anim = 'back'; render();
+    toast(`«${byId[sw.id].name}» замінено на «${nm}»`);
+    return true;
+  }
   function addToCart(id, n = 1) {
     U.stripUntil = Date.now() + 4000;
     const k = keyOf(id);
@@ -1899,9 +2162,45 @@
     fToggle(el) { U[el.dataset.v] = !U[el.dataset.v]; render(); renderOverlay(); },
     clearFilters() { U.fNew = U.fSale = false; U.sub = ''; U.subFor = route(); U.sheet = null; render(); },
     sub(el) { U.sub = el.dataset.v; U.subFor = route(); render(); },
+    priceOpen() { U.sheet = { v: 'price', city: S.city || 'Київ' }; renderOverlay(); },
+    priceCity(el) { U.sheet.city = el.dataset.v; renderOverlay(); },
+    priceGet() { U.priceCity = U.sheet.city; U.sheet = null; go('price'); toast(`Прайс-лист для міста ${U.priceCity} готовий`); },
+    pricePrint() { window.print(); },
+    dlvTab(el) { U.dlvTab = el.dataset.v; render(); },
     catOpen(el) { U.open = U.open === el.dataset.id ? '' : el.dataset.id; render(); },
     fav(el) { const id = el.dataset.id; const i = S.favs.indexOf(id); if (i >= 0) { S.favs.splice(i, 1); toast('Прибрано з обраного'); } else { S.favs.push(id); toast('Додано в обране'); } save(); render(); },
-    add(el) { addToCart(el.dataset.id); render(); toast('Додано в кошик'); },
+    swap(el) {
+      const k = el.dataset.id, p = byId[k.split('|')[0]];
+      const inSub = p.sub && D.PRODUCTS.some(x => x.cat === p.cat && x.sub === p.sub && x.id !== p.id && !x.out);
+      U.swap = { key: k, id: p.id, cat: p.cat };
+      go(`cat/${p.cat}${inSub ? '/' + encodeURIComponent(p.sub) : ''}`);
+    },
+    ordSt(el) { U.ordSt = el.dataset.v; render(); },
+    swapCancel() { U.swap = null; render(); },
+    npOpen() { const c = U.co.np; U.np = Object.assign({ city: S.city || 'Київ', type: 'branch', point: null, street: '', house: '', flat: '' }, c ? JSON.parse(JSON.stringify(c)) : {}, { step: 'main', q: '' }); U.sheet = { v: 'np' }; renderOverlay(); },
+    npStep(el) { U.np.step = el.dataset.v; U.np.q = ''; renderOverlay(); },
+    npCity(el) { if (U.np.city !== el.dataset.v) U.np.point = null; U.np.city = el.dataset.v; U.np.step = 'main'; renderOverlay(); },
+    npType(el) { if (U.np.type !== el.dataset.v) U.np.point = null; U.np.type = el.dataset.v; renderOverlay(); },
+    npPoint(el) { U.np.point = npPoints(U.np.city, U.np.type)[Number(el.dataset.v)]; U.np.step = 'main'; renderOverlay(); },
+    npSave() { const n = U.np; if (!npOk(n)) return; U.co.np = { city: n.city, type: n.type, point: n.point, street: n.street.trim(), house: n.house.trim(), flat: n.flat.trim() }; U.sheet = null; render(); toast('Адресу Нової пошти збережено'); },
+    add(el) { const p = byId[el.dataset.id.split('|')[0]]; if (p && packsOf(p).length > 1) { U.sheet = { v: 'buy', id: p.id, pack: 0, qty: 1 }; return renderOverlay(); } addToCart(el.dataset.id); if (swapDone(el.dataset.id)) return; render(); toast('Додано в кошик'); },
+    notify(el) {
+      const id = el.dataset.id, w = (S.watch || {})[id];
+      U.sheet = w ? { v: 'notify', id, push: w.push, mail: w.mail, email: w.email } : { v: 'notify', id, push: true, mail: false, email: (S.user && S.user.email) || '' };
+      renderOverlay();
+    },
+    ntTog(el) { const s = U.sheet, f = document.getElementById('nt-email'); if (f) s.email = f.value; s[el.dataset.v] = !s[el.dataset.v]; s.err = ''; renderOverlay(); },
+    ntSave() {
+      const s = U.sheet, f = document.getElementById('nt-email'); if (f) s.email = f.value.trim();
+      if (s.mail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s.email || '')) { s.err = 'Вкажіть правильну пошту'; return renderOverlay(); }
+      S.watch = S.watch || {}; S.watch[s.id] = { push: s.push, mail: s.mail, email: s.mail ? s.email : '' }; save();
+      U.sheet = null; render();
+      toast(s.push && s.mail ? 'Повідомимо в застосунку і на пошту' : s.mail ? 'Надішлемо лист, коли товар зʼявиться' : 'Повідомимо, коли товар зʼявиться');
+    },
+    ntOff() { const id = U.sheet.id; delete S.watch[id]; save(); U.sheet = null; render(); toast('Не будемо повідомляти'); },
+    buyPack(el) { U.sheet.pack = Number(el.dataset.v); renderOverlay(); },
+    buyQty(el) { U.sheet.qty = Math.max(1, U.sheet.qty + Number(el.dataset.v)); renderOverlay(); },
+    buySheet() { const s = U.sheet; addToCart(s.id + '|' + s.pack, s.qty); U.sheet = null; if (swapDone(s.id)) return; render(); toast('Додано в кошик'); },
     inc(el) { addToCart(el.dataset.id); render(); },
     dec(el) {
       const k = keyOf(el.dataset.id), q = S.cart[k];
@@ -1948,7 +2247,7 @@
     scanDemo() { U.sheet = null; const p = D.PRODUCTS.find(x => x.code) || D.PRODUCTS[0]; toast('Штрихкод розпізнано'); go('product/' + p.id); },
     promoApply() { const c = U.co, code = (c.promo || '').trim().toUpperCase(); if (PROMOS[code]) { c.promoOk = code; c.promoErr = ''; toast(`Знижка ${PROMOS[code]}% застосована`); } else c.promoErr = 'Такого промокоду немає або він уже не діє'; render(); },
     promoDrop() { U.co.promoOk = ''; U.co.promo = ''; render(); },
-    coPick(el) { const k = el.dataset.k; U.co[k] = k === 'day' ? Number(el.dataset.v) : el.dataset.v; U.sheet = null; render(); },
+    coPick(el) { const k = el.dataset.k; if (k === 'shop' && U.co.shop !== el.dataset.v) U.co.day = -1; U.co[k] = k === 'day' ? Number(el.dataset.v) : el.dataset.v; U.sheet = null; render(); },
     coSet(el) { const k = el.dataset.k; U.co[k] = k === 'day' || k === 'slot' ? Number(el.dataset.v) : el.dataset.v; render(); },
     tabSet(el) { U.tab = el.dataset.v; render(); },
     openSearch() { U.q = ''; go('search/home'); },
@@ -2001,7 +2300,9 @@
     modeGo() { const m = U.pick || S.mode; if (!m) return; S.mode = m; applyMode(); U.pick = null; U.hero = 0; U.tabFrom = null; if (S.user) { tab('home'); toast(m === 'home' ? 'Режим «Для дому»' : 'Режим «Для бізнесу»'); } else { U.auth.tab = 'in'; U.stack = ['auth']; U.anim = 'in'; render(true); } },
     introNext() { U.intro = (U.intro || 0) + 1; render(); },
     introDone() { S.introSeen = true; save(); U.intro = 0; U.stack = [S.user ? 'home' : S.mode ? 'auth' : 'welcome']; U.anim = 'in'; render(true); },
-    introShow() { U.intro = 0; U.sheet = null; U.stack = ['intro']; U.anim = 'fade'; render(true); },
+    tourNext() { U.tour.i++; drawCoach(); },
+    tourEnd() { tourEnd(); },
+    introShow() { S.tours = {}; save(); U.tour = null; U.intro = 0; U.sheet = null; U.stack = ['intro']; U.anim = 'fade'; render(true); },
     switchMode() { U.sheet = null; U.pick = S.mode; U.stack = ['welcome']; U.anim = 'fade'; render(true); },
     hfaq(el) { const i = +el.dataset.v; U.hfaq = U.hfaq === i ? -1 : i; render(); },
     recipe(el) { const r = recipeById(el.dataset.id); U.rq = r.items.map(x => x[1]); U.rqSteps = false; U.sheet = { v: 'recipe', id: r.id }; renderOverlay(); },
@@ -2049,9 +2350,10 @@
       const T = cartTotals(), c = U.co;
       if (!coReady() || !T.sel.length) return render();
       if (U.offline) { U.sheet = { v: 'orderFail' }; renderOverlay(); return; }
-      const d = deliveryDays()[c.day];
+      const d = T.reg.length ? deliveryDays()[c.day] : null;
       const id = String(Math.floor(10000000 + Math.random() * 89999999));
-      const o = { id, date: new Date().toISOString().slice(0, 10), status: 'new', source: 'Застосунок', shop: c.shop, items: T.sel.map(l => [l.p.id, l.q * l.pk.n]).concat(T.gift ? [['gift', 1]] : []), when: `${d.toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })}, протягом дня`, pay: c.pay, promo: c.promoOk || '' };
+      const o = { id, date: new Date().toISOString().slice(0, 10), status: 'new', source: 'Застосунок', shop: T.reg.length ? c.shop : '', items: T.sel.map(l => [l.p.id, l.q * l.pk.n]).concat(T.gift ? [['gift', 1]] : []), when: d ? `${d.toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })}, 08:00–20:00` : 'Новою поштою, 1–3 дні', pay: c.pay, promo: c.promoOk || '' };
+      if (T.np.length) o.np = Object.assign({}, c.np);
       if (c.pay === 'card') S.paid.push(id);
       S.orders.unshift(o);
       T.selIds.forEach(i => { delete S.cart[i]; delete S.sel[i]; });
@@ -2135,6 +2437,8 @@
     if (el.dataset.fb === 'phone') { const v = fmtPhone(el.value); if (v !== el.value) el.value = v; }
     setPath(path, el.value);
     if (path.startsWith('fb.')) { fbSync(); return; }
+    if (path === 'np.q') { const l = document.getElementById('np-list'); if (l) l.innerHTML = npList(); return; }
+    if (path.startsWith('np.')) { const b = $app.querySelector('.np-save'); if (b) b.disabled = !npOk(U.np); return; }
     if (path === 'q' && parts()[1] === 'home') { document.getElementById('results').innerHTML = el.value.trim() ? searchResults() : searchHomeEmpty(); return; }
     if (path === 'q') { document.getElementById('results').innerHTML = searchResults(); const f = el.closest('form'); const has = !!el.value; if (!!f.querySelector('[data-a=setQ]') !== has) render(); return; }
     if (path.startsWith('card.')) {
