@@ -176,7 +176,7 @@
   /* ---------------- Компоненти ---------------- */
   const topbar = (title, right = '', opts = {}) => `
     <div class="topbar">
-      ${opts.noBack ? '<span></span>' : `<button class="icon-btn" data-a="back" aria-label="Назад">${ic('back')}</button>`}
+      ${opts.noBack || U.stack.length < 2 ? '<span></span>' : `<button class="icon-btn" data-a="back" aria-label="Назад">${ic('back')}</button>`}
       <div class="title ${opts.big ? 'big' : ''}">${title}</div>
       ${right || '<span></span>'}
     </div>`;
@@ -232,13 +232,27 @@
     </div>`;
   }
 
-  const TABS_HOME = [['home', 'home', 'Головна'], ['catalog', 'grid', 'Каталог'], ['cart', 'cart', 'Кошик'], ['profile', 'user', 'Кабінет'], ['menu', 'menu', 'Ще']];
+  const TABS_HOME = [['home', 'n-logo', 'Головна'], ['catalog', 'n-cat', 'Каталог'], ['orders', 'n-orders', 'Замовлення'], ['favs', 'n-heart', 'Обране'], ['menu', 'n-dots', 'Меню']];
   const tabsNow = () => TABS_HOME; /* однаковий бар в обох режимах */
   function tabbar() {
     const T = tabsNow(), r = U.stack[0], idx = Math.max(0, T.findIndex(t => t[0] === r));
     const from = U.tabFrom == null ? idx : U.tabFrom;
     U.tabFrom = idx;
-    return `<nav class="tabbar lglass" data-to="${idx}"><i class="tb-ind" style="--x:${from * 100}%"></i>${T.map(([id, icon, label], i) => `<button class="${i === idx ? 'on' : ''}" data-a="tab" data-r="${id}">${ic(icon)}<span>${label}</span>${id === 'cart' && cartLines() ? `<span class="badge">${cartLines()}</span>` : ''}</button>`).join('')}</nav>`;
+    return `<nav class="tabbar lglass" data-to="${idx}"><i class="tb-ind" style="--x:${from * 100}%"></i>${T.map(([id, icon, label], i) => id === 'home'
+      ? `<button class="tb-home${i === idx ? ' on' : ''}" data-a="tab" data-r="home" aria-label="${label}"><svg class="ic nic tb-logo"><use href="#i-n-logo"/></svg></button>`
+      : `<button class="${i === idx ? 'on' : ''}" data-a="tab" data-r="${id}"><svg class="ic nic"><use href="#i-${icon}"/></svg><span>${label}</span></button>`).join('')}</nav>`;
+  }
+
+  /* Панель над меню: скільки лишилось до безкоштовної доставки + кошик */
+  function dbar() {
+    const sum = cartTotals().sum, left = Math.max(0, MIN_ORDER - sum), p = Math.min(100, sum / MIN_ORDER * 100), n = cartLines();
+    return `<div class="dbar lglass${left ? '' : ' done'}">
+      <button class="db-main" data-a="tab" data-r="cart">
+        <span class="db-t">${left ? `<span>До безкоштовної доставки ще:</span><b>${money(left)} ₴</b>` : '<span>Доставка безкоштовна</span>'}</span>
+        <span class="db-track"><span class="db-fill" style="--p:${p}"><i class="db-truck"><svg class="ic nic"><use href="#i-dtruck"/></svg></i></span>${ic('check', 'xs')}</span>
+      </button>
+      <button class="db-cart" data-a="tab" data-r="cart" aria-label="Кошик, товарів: ${n}"><span class="db-ci">${ic('cart')}<em>${n > 9 ? '9+' : n}</em></span><span>Кошик</span></button>
+    </div>`;
   }
 
   /* ---------------- Екрани: авторизація ---------------- */
@@ -525,14 +539,14 @@
       </div></div>
       <div class="dots">${bannersNow().map((b, i) => `<i class="${i === U.banner ? 'on' : ''}"></i>`).join('')}</div>
       <div class="quick">
-        <button data-a="go" data-r="catalog"><span class="qi">${ic('grid')}</span>Каталог</button>
+        <button data-a="go" data-r="search"><span class="qi">${ic('search')}</span>Пошук</button>
         <button data-a="go" data-r="faq"><span class="qi">${ic('question')}</span>Питання</button>
         <button data-a="go" data-r="notifs"><span class="qi">${ic('bell')}${unread() ? `<span class="badge">${unread()}</span>` : ''}</span>Сповіщення</button>
-        <button data-a="go" data-r="favs"><span class="qi">${ic('heart')}</span>Обране</button>
-        <button data-a="go" data-r="orders"><span class="qi">${ic('orders')}</span>Замовлення</button>
+        <button data-a="go" data-r="cat/sale"><span class="qi">${ic('discount')}</span>Акції</button>
+        <button data-a="go" data-r="catalog"><span class="qi"><svg class="ic nic"><use href="#i-n-cat"/></svg></span>Каталог</button>
       </div>`;
   }
-  const helpCard = () => `<div class="pad" style="margin-top:40px"><div class="card" style="padding:20px"><div class="sub2">Потрібна допомога?</div><p class="body-s muted" style="margin:6px 0 14px">Підкажемо з вибором чи замовленням — пн–пт з 9:00 до 18:00.</p><a class="btn btn-red" href="tel:+380441234567" style="text-decoration:none">${ic('phone', 'sm')}Зателефонувати менеджеру</a></div></div>`;
+  const helpCard = () => `<div class="pad" style="margin-top:40px"><div class="card" style="padding:20px"><div class="sub2">Потрібна допомога?</div><p class="body-s muted" style="margin:6px 0 14px">Підкажемо з вибором чи замовленням — пн–пт з 9:00 до 18:00.</p><a class="btn btn-red" href="tel:+380441234567" style="text-decoration:none">${ic('phone', 'sm')}Подзвонити менеджеру</a></div></div>`;
   const WD = ['Неділя', 'Понеділок', 'Вівторок', 'Середа', 'Четвер', 'Пʼятниця', 'Субота'];
   const WD_S = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
   const FREQ = { 1: 'Щотижня', 2: 'Раз на 2 тижні' };
@@ -1253,7 +1267,7 @@
         <div class="card">${o.items.map(([id, q]) => { const p = byId[id]; return p ? `<button class="row" data-a="go" data-r="product/${id}"><span class="cat-thumb" style="width:48px;height:48px"><img src="${p.img}" alt=""></span><span class="rt"><span class="body-m">${esc(p.name)}</span><small>${q} ${p.unit} × ${money(p.price)} ₴</small>${p.out ? '<span class="oos-tag">Зараз немає в наявності</span>' : ''}</span><b class="body-m">${money(p.price * q)} ₴</b></button>` : ''; }).join('')}
           <div class="row" style="font-weight:700;font-size:18px"><span class="rt">Разом</span>${money(orderTotal(o))} ₴</div></div>
         ${['new', 'pack', 'way'].includes(o.status) ? `<div class="card ord-help"><div class="oh-t">${ic('info', 'sm')}<span>${o.status === 'way' ? 'Замовлення вже в дорозі — змінити його не вийде. Якщо щось пішло не так, зателефонуйте менеджеру.' : 'Змінити чи скасувати замовлення можна до 18:00 дня перед доставкою.'}</span></div>
-          <a class="btn btn-outline" href="tel:+380441234567" style="text-decoration:none">${ic('phone', 'sm')}Зателефонувати менеджеру</a></div>` : ''}
+          <a class="btn btn-outline" href="tel:+380441234567" style="text-decoration:none">${ic('phone', 'sm')}Подзвонити менеджеру</a></div>` : ''}
         ${['done', 'cancel'].includes(o.status) ? `<button class="btn btn-red" data-a="repeat" data-id="${o.id}">${ic('repeat', 'sm')}Повторити замовлення</button>` : ''}
         ${!isHome() ? (S.regular.some(r => r.from === o.id) ? `<button class="btn btn-ghost" data-a="go" data-r="regular">${ic('check', 'sm')}Регулярне замовлення налаштоване</button>` : `<button class="btn btn-outline" data-a="sheet" data-v="regular" data-id="${o.id}">${ic('calendar', 'sm')}Зробити регулярним</button>`) : ''}
         ${canCancel ? `<button class="btn btn-ghost" data-a="sheet" data-v="cancel" data-id="${o.id}">Скасувати</button>` : ''}
@@ -1307,7 +1321,7 @@
     const u = S.user;
     const month = S.orders.filter(o => o.status !== 'cancel' && o.date >= '2026-12-01').reduce((a, o) => a + orderTotal(o), 0);
     const unpaid = S.orders.filter(o => o.status !== 'cancel' && !S.paid.includes(o.id)).length;
-    return `<div class="screen with-tabs pglass"><div class="brandbar">${logo()}<button class="icon-btn" data-a="go" data-r="notifs">${ic('bell')}${unread() ? `<span class="badge">${unread()}</span>` : ''}</button></div>
+    return `<div class="screen with-tabs pglass"><div class="brandbar">${U.stack.length > 1 ? `<button class="icon-btn" data-a="back" aria-label="Назад">${ic('back')}</button>` : logo()}<button class="icon-btn" data-a="go" data-r="notifs">${ic('bell')}${unread() ? `<span class="badge">${unread()}</span>` : ''}</button></div>
       <button class="card pcard-user" data-a="go" data-r="account" style="width:calc(100% - 2 * var(--s16));text-align:left">
         <span class="avatar">${initials(u.name)}</span><span style="flex:1;min-width:0"><span class="body-s muted" style="display:block">Вітаємо,</span><b style="font-size:20px;display:block">${esc(u.name)}</b><span class="body-s muted">${esc(u.email)}</span></span>${ic('right', 'sm')}</button>
       <div class="stats">
@@ -1512,9 +1526,9 @@
     return `<div class="screen with-tabs menu-scr">
       <div class="brandbar">${logo()}<button class="icon-btn" data-a="go" data-r="notifs" aria-label="Сповіщення">${ic('bell')}${unread() ? '<i class="dot"></i>' : ''}</button></div>
       <div class="pad">
-        <button class="hello" data-a="${u ? 'go' : 'toLogin'}" data-r="account">
+        <button class="hello" data-a="${u ? 'go' : 'toLogin'}" data-r="profile">
           <span class="mi big">${u ? `<b>${initials(u.name)}</b>` : ic('user')}</span>
-          <span><b>${u ? `Вітаємо, ${esc(u.name.split(' ').slice(0, 2).join(' '))}!` : 'Вітаємо!'}</b><small>${u ? 'Профіль' : 'Увійти або зареєструватись'}${ic('right', 'xs')}</small></span>
+          <span><b>${u ? `Вітаємо, ${esc(u.name.split(' ').slice(0, 2).join(' '))}!` : 'Вітаємо!'}</b><small>${u ? 'Кабінет' : 'Увійти або зареєструватись'}${ic('right', 'xs')}</small></span>
         </button>
         <div class="mgroup">
           ${menuRow('orders', ic('orders'), 'Мої замовлення', u ? '' : 'data-a="toLogin"')}
@@ -1544,9 +1558,9 @@
     return `<div class="screen with-tabs menu-scr">
       <div class="brandbar">${logo()}<button class="icon-btn" data-a="go" data-r="notifs" aria-label="Сповіщення">${ic('bell')}${unread() ? '<i class="dot"></i>' : ''}</button></div>
       <div class="pad">
-        <button class="hello" data-a="${u ? 'go' : 'toLogin'}" data-r="account">
+        <button class="hello" data-a="${u ? 'go' : 'toLogin'}" data-r="profile">
           <span class="mi big">${u ? `<b>${initials(u.name)}</b>` : ic('user')}</span>
-          <span><b>${u ? `Вітаємо, ${esc(u.name.split(' ').slice(0, 2).join(' '))}!` : 'Вітаємо!'}</b><small>${u ? 'Профіль' : 'Увійти або зареєструватись'}${ic('right', 'xs')}</small></span>
+          <span><b>${u ? `Вітаємо, ${esc(u.name.split(' ').slice(0, 2).join(' '))}!` : 'Вітаємо!'}</b><small>${u ? 'Кабінет' : 'Увійти або зареєструватись'}${ic('right', 'xs')}</small></span>
         </button>
         <div class="mgroup">
           ${menuRow('orders', ic('orders'), 'Мої замовлення', u ? '' : 'data-a="toLogin"')}
@@ -1785,7 +1799,7 @@
       <div class="list-title" style="margin:20px 4px 8px">Як часто</div>${Object.entries(FREQ).map(([k, t]) => `<button class="opt ${s.freq === Number(k) ? 'on' : ''}" data-a="regSet" data-k="freq" data-v="${k}">${t}<span class="radio"></span></button>`).join('')}
       <button class="btn btn-red" style="margin-top:20px" data-a="regSave">Зберегти</button>`; }
     if (s.v === 'orderFail') h = `<div class="of-ill">${NET_IC}</div><h3 style="text-align:center">Не вдалося відправити замовлення</h3><p class="body-m muted" style="margin:-4px 8px 20px;text-align:center">Схоже, зникло зʼєднання з інтернетом. Кошик і дані замовлення збережено — спробуйте ще раз, щойно зʼявиться звʼязок.</p>
-      <button class="btn btn-red" data-a="orderRetry">Спробувати ще раз</button><a class="btn btn-ghost" style="margin-top:10px;text-decoration:none" href="tel:+380441234567">${ic('phone', 'sm')}Зателефонувати менеджеру</a>`;
+      <button class="btn btn-red" data-a="orderRetry">Спробувати ще раз</button><a class="btn btn-ghost" style="margin-top:10px;text-decoration:none" href="tel:+380441234567">${ic('phone', 'sm')}Подзвонити менеджеру</a>`;
     if (s.v === 'scan') h = `<div class="sh-head"><h3>Сканування штрихкоду</h3><button class="icon-btn" data-a="closeSheet" aria-label="Закрити">${ic('close')}</button></div>
       <div class="scan-view"><i class="sv-c tl"></i><i class="sv-c tr"></i><i class="sv-c bl"></i><i class="sv-c br"></i><i class="sv-line"></i>${SCAN_IC}</div>
       <p class="body-m muted" style="margin:14px 4px 16px;text-align:center">Наведіть камеру на штрихкод з упаковки — відкриємо цей товар, щоб швидко дозамовити.</p>
@@ -2054,8 +2068,9 @@
     $app.querySelectorAll('.leaving').forEach(e => e.remove());
     const fabOn = !NO_TABS.includes(name) && !['home', 'cart'].includes(name) && (!['profile', 'menu'].includes(name) || cartLines() > 0);
     const fab = fabOn ? `<button class="cfab${U.fabOn ? '' : ' fab-in'}" data-a="tab" data-r="cart" aria-label="Кошик${cartLines() ? ', товарів: ' + cartLines() : ''}">${cartLines() && cartTotals().sum < MIN_ORDER ? `<i class="cfab-ring" style="--p:${Math.min(100, cartTotals().sum / MIN_ORDER * 100)}"></i>` : ''}<span class="cfab-ic">${ic('cart')}${cartLines() ? `<em>${cartLines()}</em>` : ''}</span><span class="cfab-t">Кошик</span></button>` : '';
+    const dbarOn = !NO_TABS.includes(name) && name !== 'cart' && cartLines() > 0;
     U.fabOn = fabOn;
-    const stripOn = fabOn && cartLines() > 0 && (U.stripUntil || 0) > Date.now(); /* плашка показується кілька секунд після додавання товару */
+    const stripOn = false && fabOn && cartLines() > 0 && (U.stripUntil || 0) > Date.now(); /* плашка показується кілька секунд після додавання товару */
     let strip = '';
     if (stripOn) {
       const sum = cartTotals().sum, left = Math.max(0, MIN_ORDER - sum);
@@ -2076,7 +2091,7 @@
       U.skT = setTimeout(() => { U.loaded[r0] = true; if (route() === r0) { U.justLoaded = true; render(); } }, 750);
     } else body = fn();
     if (U.offline && needData && U.loaded[r0]) body = body.replace(/(<div class="screen[^>]*>)/, `$1<div class="net-bar">${NET_IC}<span>Немає інтернету — показуємо збережені дані</span></div>`);
-    $app.innerHTML = body + (NO_TABS.includes(name) ? '' : tabbar()) + fab + strip + '<div id="overlay"></div>';
+    $app.innerHTML = body + (NO_TABS.includes(name) ? '' : tabbar()) + (dbarOn ? dbar() : fab) + strip + '<div id="overlay"></div>';
     if (leaving) {
       const scr = leaving.querySelector('.screen'), top = scr.scrollTop;
       if (kind === 'in') $app.prepend(leaving); else $app.insertBefore(leaving, $app.querySelector('#overlay'));

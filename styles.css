@@ -1866,3 +1866,6 @@ img.tag-new.big + img.tag-sale.big, img.tag-sale.big ~ img.tag-new.big { top: 74
 .db-ci em { position: absolute; top: -6px; right: -14px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #fff; color: var(--accent); font-size: 11px; font-weight: 700; line-height: 18px; font-style: normal; text-align: center; }
 #app:has(> .dbar) > .screen.with-tabs { padding-bottom: calc(var(--safe-bottom) + 172px); }
 #app:has(> .dbar) .toast { bottom: calc(var(--safe-bottom) + 164px); }
+.btn { white-space: nowrap; }
+@media (max-width: 359px) { .btn { font-size: 13px; letter-spacing: .2px; padding: 0 12px; } }
+@media (max-width: 359px) { .tabbar button span:not(.badge) { font-size: 10px; letter-spacing: -.1px; } .tabbar button.tb-home .ic.tb-logo { width: 40px; height: 40px; } }
