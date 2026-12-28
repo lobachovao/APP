@@ -1841,3 +1841,28 @@ img.tag-new.big + img.tag-sale.big, img.tag-sale.big ~ img.tag-new.big { top: 74
 .co-dopt small { font-size: 13px; color: var(--text-secondary); }
 /* Статус «Доставлене» — нейтральний, без зеленого */
 .oc-st.ok { color: var(--text-secondary); }
+
+/* ---- Нижнє меню: іконки Mr.Grill + панель безкоштовної доставки ---- */
+.ic.nic { stroke: none; fill: none; width: 24px; height: 24px; }
+.tabbar button .ic.nic { width: 24px; height: 24px; }
+.tabbar button.tb-home .ic.tb-logo { width: 48px; height: 48px; color: var(--accent); }
+.tabbar button.tb-home { opacity: 1; }
+.dbar.lglass { position: absolute; z-index: 21; left: var(--s16); right: var(--s16); bottom: calc(var(--safe-bottom) + 78px); display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 40px; color: var(--text-primary); background: rgba(255, 255, 255, .94); }
+[data-theme="dark"] .dbar.lglass { background: rgba(44, 43, 41, .94); }
+.db-main { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 4px 4px 4px 10px; text-align: left; }
+.db-t { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 13px; white-space: nowrap; line-height: 15px; }
+.db-t b { font-size: 15px; font-weight: 700; white-space: nowrap; }
+.dbar.done .db-t { color: var(--accent); font-weight: 600; }
+.db-track { position: relative; height: 28px; border-radius: 14px; background: rgba(127, 127, 127, .18); display: flex; align-items: center; }
+.db-track > .ic { position: absolute; right: 8px; width: 16px; height: 16px; color: var(--text-tertiary); stroke-width: 2.6; }
+.dbar.done .db-track > .ic { color: #fff; }
+.db-fill { position: absolute; left: 0; top: 0; bottom: 0; width: max(48px, calc(var(--p) * 1%)); border-radius: 14px; background: var(--accent); transition: width .5s var(--ease-ios); }
+.db-truck { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; color: #fff; }
+.db-truck .ic.nic { width: 26px; height: 21px; }
+.dbar.done .db-truck { right: 30px; }
+.db-cart { flex: none; width: 68px; height: 68px; border-radius: 50%; background: var(--accent); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 11px; font-weight: 600; }
+.db-cart:active { background: var(--accent-press); transform: scale(.96); }
+.db-ci { position: relative; display: grid; place-items: center; }
+.db-ci em { position: absolute; top: -6px; right: -14px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #fff; color: var(--accent); font-size: 11px; font-weight: 700; line-height: 18px; font-style: normal; text-align: center; }
+#app:has(> .dbar) > .screen.with-tabs { padding-bottom: calc(var(--safe-bottom) + 172px); }
+#app:has(> .dbar) .toast { bottom: calc(var(--safe-bottom) + 164px); }
