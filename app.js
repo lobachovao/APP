@@ -15,7 +15,8 @@
     const p = D.PRODUCTS.find(x => x.img === im.getAttribute('src')), c = p && D.CATS.find(c => c.id === p.cat);
     im.dataset.fb = '1'; im.classList.add('img-fb'); im.src = c ? c.img : 'img/cats/sets.png';
   }, true);
-  D.SETS.forEach(s => { byId[s.id] = Object.assign({ isSet: true, cat: 'sets', unit: 'набір', spec: `${s.count} позицій на ${s.per} ${s.what ? s.what[2] : 'хот-догів'}`, pack: 'Набір', code: '30674' + s.id.length + '112', rating: 4.9, reviews: 18 }, s); });
+  function posW(n) { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? 'позиція' : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? 'позиції' : 'позицій'; }
+  D.SETS.forEach(s => { byId[s.id] = Object.assign({ isSet: true, cat: 'sets', unit: 'набір', spec: `${s.count} ${posW(s.count)} на ${s.per} ${s.what ? s.what[2] : 'хот-догів'}`, pack: 'Набір', code: '30674' + s.id.length + '112', rating: 4.9, reviews: 18 }, s); });
 
   /* ---------------- Сховище ---------------- */
   const KEY = 'mrgrill-app-v1';
@@ -57,7 +58,7 @@
 
   /* ---------------- Хелпери ---------------- */
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const ic = (n, cls = '') => `<svg class="ic ${cls}"><use href="#i-${n}"/></svg>`;
+  const ic = (n, cls = '') => `<svg class="ic ${n.startsWith('n-') ? 'nic ' : ''}${cls}"><use href="#i-${n}"/></svg>`;
   const logo = (cls = '') => `<svg class="logo ${cls}" viewBox="0 0 130 68"><use href="#logo"/></svg>`;
   const money = v => Number(v).toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const price = (v, unit) => {
@@ -73,7 +74,7 @@
   const whenTxt = o => String(o.when || '—').replace(/,?\s*\d{1,2}:\d{2}\s*[–-]\s*\d{1,2}:\d{2}/, ', протягом дня');
   /* У режимі «для дому» пропонуємо лише товари з цінами за упаковку */
   /* Для дому — лише домашній асортимент: без оптових позицій із сайту, обладнання, розхідників і наборів */
-  const forMode = p => !isHome() || (!p.site && !p.np && !p.isSet && p.cat !== 'equip' && p.cat !== 'supplies');
+  const forMode = p => !isHome() ? !p.homeOnly : (!p.site && !p.np && !p.isSet && p.cat !== 'equip' && p.cat !== 'supplies');
   const isSausage = p => p.cat === 'hotdog' && /^(Сосиски|Ковбаски)/.test(p.sub || '');
   function packsOf(p) {
     if (p.packs) return p.packs;
@@ -98,15 +99,17 @@
   function compsOf(p) {
     if (p._comps) return p._comps;
     const raw = (p.comps || p.items.map((id, i) => ({ id, n: (byId[id].sub || byId[id].name).split(' ')[0].replace(/и$/, 'а'), u: '1 ящ 40 шт', base: i < 2 }))).map(c => Object.assign({ q: 1, img: byId[c.id] ? byId[c.id].img : 'img/product-sausage.png', w: byId[c.id] ? byId[c.id].price : 50 }, c));
-    const sum = raw.reduce((a, c) => a + c.w * c.q, 0);
+    /* ціна набору = сума позицій, увімкнених за замовчуванням (як на сайті) */
+    const sum = raw.reduce((a, c) => a + (c.on !== false ? c.w * c.q : 0), 0);
     raw.forEach(c => { c.pr = Math.round(c.w * c.q / sum * p.price * 100) / 100 / c.q; });
-    const diff = Math.round((p.price - raw.reduce((a, c) => a + c.pr * c.q, 0)) * 100) / 100;
+    const diff = Math.round((p.price - raw.reduce((a, c) => a + (c.on !== false ? c.pr * c.q : 0), 0)) * 100) / 100;
     raw[0].pr += diff / raw[0].q;
     return (p._comps = raw);
   }
   function cfgOf(p) {
     S.setCfg = S.setCfg || {};
-    if (!S.setCfg[p.id]) S.setCfg[p.id] = { size: 0, q: compsOf(p).map(c => c.q), on: compsOf(p).map(() => true) };
+    const cs = compsOf(p);
+    if (!S.setCfg[p.id] || S.setCfg[p.id].q.length !== cs.length) S.setCfg[p.id] = { size: 0, q: cs.map(c => c.q), on: cs.map(c => c.on !== false) };
     return S.setCfg[p.id];
   }
   function setTotal(p, size) {
@@ -207,8 +210,7 @@
     return `<div class="pcard">
       <button class="pimg" data-a="go" data-r="product/${p.id}">
         <img src="${p.img}" alt="" loading="lazy">
-        ${p.hit ? '<img class="tag-hit" src="img/b2c/tag-hit.svg" alt="Хіт продажів">' : p.isNew ? '<img class="tag-new" src="img/b2c/tag-new.svg" alt="Новинка">' : ''}
-        ${saleTag(p)}
+        ${p.old ? saleTag(p) : p.hit ? '<img class="tag-hit" src="img/b2c/tag-hit.svg" alt="Хіт продажів">' : p.isNew ? '<img class="tag-new" src="img/b2c/tag-new.svg" alt="Новинка">' : ''}
         <span class="price-bubble${p.price >= 1000 ? ' wide' : ''}">${p.np ? NP_DOT : ''}${price(p.price)}<span class="per">₴/${p.unit}</span></span>
       </button>
       <button class="fav-btn ${isFav(p.id) ? 'on' : ''}" data-a="fav" data-id="${p.id}" aria-label="Обране">${ic('heart')}</button>
@@ -226,7 +228,7 @@
         <span class="mini">${items.slice(0, 3).map(p => `<span><img src="${p.img}" alt=""></span>`).join('')}${items.length > 3 ? `<span class="more">+${items.length - 3}</span>` : ''}</span>
       </button>
       <button class="fav-btn ${isFav(s.id) ? 'on' : ''}" data-a="fav" data-id="${s.id}" style="right:12px;top:12px">${ic('heart')}</button>
-      <div class="sbody"><div class="sub2">${esc(s.name)}</div><div class="cap muted" style="margin-top:4px">${s.count} позицій на ${s.per} ${perW(s, s.per)}</div></div>
+      <div class="sbody"><div class="sub2">${esc(s.name)}</div><div class="cap muted" style="margin-top:4px">${s.count} ${posW(s.count)} на ${s.per} ${perW(s, s.per)}</div></div>
       <div class="sfoot"><div>${price(s.price)}<div class="cap faint" style="margin-top:4px">≈ ${Math.round(s.price / s.per)} ₴ ${per1(s)}</div></div>
         <div style="width:150px">${S.cart[s.id] ? buyCtl(s) : `<button class="btn btn-red btn-sm" style="width:100%" data-a="add" data-id="${s.id}">купити ${ic('cart', 'sm')}</button>`}</div></div>
     </div>`;
@@ -448,6 +450,17 @@
   }
   const strip = st => `<div class="sec-head"><h2 class="h2">${st.t}</h2></div><div class="hscroll">${st.items.map(([t, img, r]) => `<button class="pcat" data-a="go" data-r="${r}"><span class="pcat-img"><img src="${img}" alt="" loading="lazy"></span><b>${t}</b><span class="pcat-foot"><span>${countFor(r)}</span><span class="pcat-btn">Дивитись</span></span></button>`).join('')}</div>`;
   const citiesBand = () => `<div class="cities-band"><small>Доставка додому зараз у містах</small><div class="cb-cities">${D.HOME_CITIES.map(c => `<span>${c}</span>`).join('')}</div><button class="cb-btn" data-a="sheet" data-v="addrCheck">Перевірити свою адресу${ic('right', 'sm')}</button></div>`;
+  /* Жовтий фон з напівпрозорими іконками їжі (stroke 2, як Tabler) */
+  const WAVE = '<path d="M3.5 13.6c1.1 0 1.1 -.9 2.2 -.9s1.1 .9 2.2 .9s1.1 -.9 2.2 -.9s1.1 .9 2.2 .9s1.1 -.9 2.2 -.9s1.1 .9 2.2 .9s1.1 -.9 2.2 -.9s1.1 .9 1.6 .9"/>';
+  const FOOD_IC = { /* іконки з макета користувача, перемальовані у вектор (stroke 1.5) */
+    sausage: '<path d="M4.2 19.6c-1.3 -1.4 -.3 -3.7 1.9 -4.6c4 -1.6 7.4 -4.7 8.8 -8.6c.7 -1.9 2.7 -2.8 4.2 -1.8c1.6 1 1.4 3.1 .5 4.8c-2.3 4.3 -6.6 8.5 -11.6 10.4c-1.6 .6 -3 .5 -3.8 -.2z"/><path d="M9.4 14.6l1 1.4"/><path d="M11.4 13.1l1 1.4"/><path d="M13.3 11.3l1.2 1.2"/><path d="M15.1 9.3l1.3 1"/>',
+    burger: '<path d="M4 10.5c0 -4 3.6 -7.5 8 -7.5s8 3.5 8 7.5z"/>' + WAVE + '<rect x="4" y="16.5" width="16" height="4" rx="1.5"/>',
+    sandwich: '<path d="M3.8 10.5l7.5 -7.1a1 1 0 0 1 1.4 0l7.5 7.1z"/>' + WAVE + '<rect x="4" y="16.5" width="16" height="4" rx="1.5"/>',
+    muffin: '<path d="M6 13c-1.7 0 -3 -1.3 -3 -3c0 -1.5 1.2 -2.8 2.8 -2.9c.5 -2.1 2.4 -3.5 4.6 -3.3c1 -.5 2.2 -.5 3.2 0c2.2 -.2 4.1 1.2 4.6 3.3c1.6 .1 2.8 1.4 2.8 2.9c0 1.7 -1.3 3 -3 3z"/><path d="M9 9.4v.6"/><path d="M12 7.4v.6"/><path d="M15 9.4v.6"/><path d="M6.5 13l1.2 7.5h8.6l1.2 -7.5"/><path d="M10.1 13.6l.3 6.7"/><path d="M13.9 13.6l-.3 6.7"/>',
+    fries: '<path d="M7.5 12.6v-7.6a1 1 0 0 1 2 0v8"/><path d="M11 13.6v-7.1a1 1 0 0 1 2 0v7.1"/><path d="M14.5 13v-8a1 1 0 0 1 2 0v7.6"/><path d="M4.5 12c2 0 3.5 1.8 7.5 1.8s5.5 -1.8 7.5 -1.8l-1.2 7.6a1.5 1.5 0 0 1 -1.5 1.4h-9.6a1.5 1.5 0 0 1 -1.5 -1.4z"/><path d="M6 17.5h12"/>',
+  };
+  const FOOD_POS = [['burger', 8, 6, 54, -12], ['sausage', 34, 3, 56, 6], ['muffin', 64, 5, 50, 10], ['fries', 88, 8, 50, -8], ['sandwich', 50, 28, 44, -10], ['sausage', 78, 33, 42, 14], ['fries', 20, 31, 42, 10], ['muffin', 90, 60, 46, -12], ['burger', 86, 86, 40, 8]];
+  const foodBg = () => `<span class="cb-icons" aria-hidden="true">${FOOD_POS.map(([k, x, y, sz, r]) => `<svg viewBox="0 0 24 24" style="left:${x}%;top:${y}%;width:${sz}px;height:${sz}px;transform:translate(-50%,0) rotate(${r}deg)">${FOOD_IC[k]}</svg>`).join('')}</span>`;
   const recipesRow = () => `<div class="hscroll">${recipesNow().map(r => `<button class="occ" data-a="recipe" data-id="${r.id}" aria-label="${r.title}"><img src="${r.img}" alt="" loading="lazy"><span class="occ-meta"><i>${r.time}</i><i>${r.port}</i></span><span class="occ-go">${arrowNE}</span><span class="occ-b"><small>${r.tag}</small><b>${r.title}</b><span class="cnt">${r.items.length} ${plural(r.items.length, 'продукт', 'продукти', 'продуктів')} Mr.Grill</span></span></button>`).join('')}</div>`;
   function scrHomeB2C() {
     const dark = themeNow() === 'dark';
@@ -463,12 +476,12 @@
       ${restockCard()}
       ${news.length ? `<div class="sec-head"><h2 class="h2">Новинки</h2><button class="round-btn" data-a="go" data-r="cat/new" aria-label="Усі новинки">${ic('right', 'sm')}</button></div>
       <div class="hscroll">${news.map(pcard).join('')}</div>` : ''}
-      <button class="cbanner" data-a="go" data-r="catalog"><img src="img/b2c/r-grill.jpg" alt=""><span><b>Увесь асортимент —<br><span class="accent">за цінами виробника</span></b><small>Ковбаски, булки, соуси, бургери та готові страви, які щодня обирають заклади по всій Україні. Тепер і для вашого дому.</small><i class="btn btn-red btn-sm">Перейти до каталогу</i></span></button>
+      <button class="cbanner cb-yellow" data-a="go" data-r="catalog">${foodBg()}<span><b>Увесь асортимент —<br>за цінами виробника</b><small>Ковбаски, булки, соуси, бургери та готові страви, які щодня обирають заклади по всій Україні. Тепер і для вашого дому.</small><i class="btn btn-sm cby-btn">Перейти до каталогу</i></span></button>
       <div class="sec-head"><h2 class="h2">Ковбаски та сосиски</h2><button class="round-btn" data-a="go" data-r="cat/hotdog" aria-label="Усі ковбаски та сосиски">${ic('right', 'sm')}</button></div>
       <div class="hscroll">${rail.map(pcard).join('')}</div>
       <div class="hscroll pills" style="margin-top:24px">
         <button class="pill" data-a="go" data-r="delivery"><span class="pi">${ic('truck')}</span>Доставка</button>
-        <button class="pill" data-a="go" data-r="how"><span class="pi">${ic('orders')}</span>Як замовити</button>
+        <button class="pill" data-a="go" data-r="how"><span class="pi">${ic('n-orders')}</span>Як замовити</button>
         <button class="pill" data-a="go" data-r="pay"><span class="pi">${ic('card')}</span>Оплата</button>
         <button class="pill" data-a="go" data-r="why"><span class="pi">${ic('star')}</span>Чому Mr.Grill</button>
       </div>
@@ -592,7 +605,7 @@
       ${restockCard()}
       <div class="sec-head"><h2 class="h2">Новинки</h2><button class="round-btn" data-a="go" data-r="cat/new" aria-label="Усі новинки">${ic('right', 'sm')}</button></div>
       <div class="hscroll">${news.map(pcard).join('')}</div>
-      <button class="promo" data-a="go" data-r="cat/sale"><svg class="promo-badge" viewBox="0 0 200 200" aria-hidden="true"><path d="M100 6l16 20 25-7 6 25 25 6-7 25 20 16-20 16 7 25-25 6-6 25-25-7-16 20-16-20-25 7-6-25-25-6 7-25L6 100l20-16-7-25 25-6 6-25 25 7z"/><circle cx="74" cy="74" r="15"/><circle cx="126" cy="126" r="15"/><path d="M132 62 68 138" stroke-width="16" stroke-linecap="round"/></svg>
+      <button class="promo" data-a="go" data-r="cat/sale"><svg class="promo-badge pb-out" viewBox="0 0 252 252" aria-hidden="true"><path d="M93.3412 158.629L158.641 93.3502M104.219 87.8902H104.324M136.759 164.057H136.864M147.826 40.9762C150.739 44.0921 154.285 46.5492 158.225 48.1827C162.166 49.8161 166.41 50.5882 170.674 50.4472C174.765 50.3082 178.842 51.0115 182.65 52.5137C186.458 54.0158 189.917 56.2847 192.812 59.1794C195.706 62.0742 197.975 65.533 199.477 69.3412C200.979 73.1495 201.683 77.2258 201.544 81.3172C201.401 85.5798 202.172 89.8236 203.803 93.7642C205.435 97.7047 207.89 101.251 211.004 104.165C213.997 106.962 216.382 110.344 218.013 114.1C219.644 117.857 220.486 121.909 220.486 126.005C220.486 130.101 219.644 134.153 218.013 137.91C216.382 141.667 213.997 145.049 211.004 147.845C207.892 150.758 205.437 154.303 203.806 158.241C202.174 162.18 201.403 166.422 201.544 170.683C201.686 174.775 200.985 178.853 199.484 182.662C197.983 186.472 195.714 189.932 192.818 192.827C189.923 195.723 186.463 197.992 182.653 199.493C178.844 200.994 174.766 201.695 170.674 201.553C166.41 201.412 162.166 202.184 158.225 203.817C154.285 205.451 150.739 207.908 147.826 211.024C145.029 214.016 141.647 216.402 137.89 218.033C134.134 219.664 130.081 220.506 125.986 220.506C121.89 220.506 117.838 219.664 114.081 218.033C110.324 216.402 106.942 214.016 104.146 211.024C101.232 207.908 97.6866 205.451 93.746 203.817C89.8054 202.184 85.5611 201.412 81.2977 201.553C77.2063 201.692 73.13 200.988 69.3218 199.486C65.5135 197.984 62.0547 195.715 59.1599 192.821C56.2652 189.926 53.9963 186.467 52.4942 182.659C50.9921 178.85 50.2887 174.774 50.4277 170.683C50.5701 166.42 49.7996 162.176 48.168 158.236C46.5363 154.295 44.0813 150.749 40.9672 147.835C37.9791 145.036 35.5971 141.653 33.9686 137.897C32.3402 134.14 31.5 130.089 31.5 125.995C31.5 121.9 32.3402 117.85 33.9686 114.093C35.5971 110.336 37.9791 106.954 40.9672 104.155C44.0813 101.24 46.5363 97.6942 48.168 93.7537C49.7996 89.8131 50.5701 85.5693 50.4277 81.3067C50.2886 77.2144 50.9923 73.1371 52.4951 69.3282C53.9978 65.5192 56.2676 62.0599 59.1635 59.165C62.0594 56.2701 65.5195 54.0015 69.329 52.5C73.1385 50.9985 77.216 50.2962 81.3082 50.4367C85.5708 50.5791 89.8146 49.8086 93.7552 48.177C97.6957 46.5453 101.242 44.0902 104.156 40.9762C106.953 37.9856 110.334 35.6013 114.09 33.9712C117.846 32.3411 121.897 31.5 125.991 31.5C130.085 31.5 134.136 32.3411 137.892 33.9712C141.648 35.6013 145.029 37.9856 147.826 40.9762Z"/></svg>
         <span class="promo-t"><b>Знижка 10% на котлети</b><span>До кінця тижня для всіх закладів</span></span></button>
       <div class="sec-head"><h2 class="h2">Топ продажів</h2><button class="round-btn" data-a="go" data-r="cat/top" aria-label="Усі топ продажів">${ic('right', 'sm')}</button></div>
       <div class="hscroll">${top.map(pcard).join('')}</div>
@@ -608,17 +621,16 @@
   }
 
   /* ---------------- Каталог ---------------- */
-  const subsOf = c => (isHome() ? c.subs.filter(sb => D.PRODUCTS.some(p => forMode(p) && inCat(p, c.id) && inSub(p, c.id, sb))) : c.subs);
+  const subsOf = c => c.subs.filter(sb => D.PRODUCTS.some(p => forMode(p) && inCat(p, c.id) && inSub(p, c.id, sb))); /* порожні підкатегорії не показуємо */
   const catCount = c => (c.id === 'sets' ? D.SETS.length : D.PRODUCTS.filter(p => forMode(p) && inCat(p, c.id)).length);
   function scrCatalog() {
     return `<div class="screen with-tabs">
-      <div class="brandbar">${logo()}${searchBtn}</div>
       ${topbar('Каталог товарів', '', { big: true, noBack: U.stack.length < 2 })}
       <div class="pad"><button class="searchbox" data-a="openSearch">${ic('search')}<span class="body-l" style="opacity:.8">Знайти товар або категорію</span></button></div>
       <div class="tiles3" style="margin-top:20px">
-        <button class="tile" data-a="go" data-r="cat/sale">${ic('gift')}Акції</button>
-        <button class="tile" data-a="go" data-r="cat/new">${ic('fire')}Новинки</button>
-        <button class="tile" data-a="go" data-r="cat/last">${ic('megaphone')}Останній шанс</button>
+        <button class="tile" data-a="go" data-r="cat/sale">${ic('c-sale')}Акції</button>
+        <button class="tile" data-a="go" data-r="cat/new">${ic('c-new')}Новинки</button>
+        <button class="tile" data-a="go" data-r="cat/last">${ic('c-last')}Останній шанс</button>
       </div>
       <div class="pad cat-list" style="margin-top:16px">
         ${catsNow().map(c => {
@@ -643,8 +655,8 @@
     if (id === 'new') { list = D.PRODUCTS.filter(p => p.isNew); title = 'Новинки'; img = 'img/cat-kovbasky.png'; }
     else if (id === 'top') { list = D.PRODUCTS.filter(p => p.top); title = 'Топ продажів'; img = 'img/burger-royal.png'; }
     else if (id === 'sale') { list = D.PRODUCTS.filter(p => p.old); title = 'Акції'; img = 'img/burger-patty.png'; }
-    else if (id === 'last') { list = D.PRODUCTS.filter((p, i) => i % 4 === 2); title = 'Останній шанс'; img = 'img/snack-calzone.png'; }
-    else { const c = D.CATS.find(c => c.id === id) || D.CATS[1]; list = D.PRODUCTS.filter(p => inCat(p, c.id)); title = c.name; img = c.img; }
+    else if (id === 'last') { list = isHome() ? D.PRODUCTS.filter((p, i) => i % 4 === 2) : D.PRODUCTS.filter(p => p.avail === 'Закінчується' && !/^Плакат/.test(p.name)); /* у бізнес-режимі — те, що на сайті «Закінчується» */ title = 'Останній шанс'; img = 'img/snack-calzone.png'; }
+    else { const c = D.CATS.find(c => c.id === id) || D.CATS[1]; list = D.PRODUCTS.filter(p => inCat(p, c.id)).sort((a, b) => (b.cat === c.id) - (a.cat === c.id)); title = c.name; img = c.img; }
     list = list.filter(forMode);
     return { list, title, img, hero, subs: subsOf(D.CATS.find(c => c.id === id) || { subs: [] }) };
   }
@@ -665,9 +677,11 @@
     return `<div class="screen with-tabs">
       ${topbar('', searchBtn)}
       ${sw ? `<div class="pad"><div class="swap-bar"><span class="swap-img"><img src="${byId[sw.id].img}" alt=""></span><span><b>Оберіть заміну</b><small>замість «${esc(byId[sw.id].name)}» — його немає в наявності</small></span><button class="icon-btn" data-a="swapCancel" aria-label="Скасувати заміну">${ic('close', 'sm')}</button></div></div>` : ''}
-      <div class="cat-hero"><h1>${esc(L.title)}</h1><p>Товарів: ${list.length}</p><img src="${L.img}" alt=""></div>
+      ${(() => { const bn = (activeSub && (D.SUB_BANNERS[id + '|' + activeSub] || D.SUB_BANNERS[activeSub])) || D.CAT_BANNERS[id]; return bn
+        ? `<div class="cat-ban"><div class="cb-head"><h1>${esc(L.title)}</h1><p>Товарів: ${list.length}</p></div><img src="img/catban/${bn}.jpg" alt="${esc(activeSub || L.title)}"></div>`
+        : `<div class="cat-hero"><h1>${esc(L.title)}</h1><p>Товарів: ${list.length}</p><img src="${L.img}" alt=""></div>`; })()}
       <div class="sortbar">
-        <button class="s" data-a="sheet" data-v="sort">${ic('sort')}<span><b>Сортування</b><small>${SORTS[U.sort]}</small></span></button>
+        <button class="s${U.sort && U.sort !== 'pop' ? ' on' : ''}" data-a="sheet" data-v="sort">${ic('sort')}<span><b>Сортування</b><small>${SORTS[U.sort]}</small></span></button>
         <button class="f" data-a="sheet" data-v="filter">${ic('filter')}<b>Фільтр${fCount ? ` · ${fCount}` : ''}</b></button>
       </div>
       ${L.subs.length ? `<div class="chips" style="margin-top:16px"><button class="chip ${!activeSub ? 'on' : ''}" data-a="sub" data-v="">Усі</button>${L.subs.map(s => `<button class="chip ${activeSub === s ? 'on' : ''}" data-a="sub" data-v="${esc(s)}">${s}</button>`).join('')}</div>` : ''}
@@ -685,7 +699,7 @@
         <span class="mini">${items.slice(0, 3).map(c => `<span><img src="${c.img}" alt=""></span>`).join('')}${items.length > 3 ? `<span class="more">+${items.length - 3}</span>` : ''}</span>
       </button>
       <button class="fav-btn ${isFav(s.id) ? 'on' : ''}" data-a="fav" data-id="${s.id}" aria-label="Обране">${ic('heart')}</button>
-      <button class="sbody" data-a="go" data-r="product/${s.id}"><b>Набір<br>${esc(s.name.replace(/^Набір\s*/, ''))}</b><small>${s.count} позицій на ${s.per} ${perW(s, s.per)}</small></button>
+      <button class="sbody" data-a="go" data-r="product/${s.id}"><b>Набір<br>${esc(s.name.replace(/^Набір\s*/, ''))}</b><small>${s.count} ${posW(s.count)} на ${s.per} ${perW(s, s.per)}</small></button>
       <div class="sfoot"><div>${price(tot)}<div class="cap faint" style="margin-top:4px">≈ ${Math.round(tot / s.per)}₴ ${per1(s)}</div></div>
         <button class="btn btn-red set-buy" data-a="sheet" data-v="setBuy" data-id="${s.id}">Купити${ic('cart')}</button></div>
     </div>`;
@@ -700,8 +714,8 @@
     const add = D.PRODUCTS.filter(p => forMode(p) && (p.top || p.isNew)).slice(0, 8);
     return `<div class="screen with-tabs">
       ${topbar('', searchBtn)}
-      <div class="cat-hero sets-hero"><h1>Набори</h1><p>Наборів: ${D.SETS.length}</p><img src="img/cats/sets.png" alt=""></div>
-      <div class="sortbar"><button class="s" data-a="sheet" data-v="sort">${ic('sort')}<span><b>Сортування</b><small>${SORTS[U.sort] || SORTS.pop}</small></span></button><button class="f" data-a="sheet" data-v="filter">${ic('filter')}<b>Фільтр</b></button></div>
+      <div class="cat-ban"><div class="cb-head"><h1>Набори</h1><p>Наборів: ${D.SETS.length}</p></div><img src="img/catban/${D.CAT_BANNERS.sets}.jpg" alt="Готові набори"></div>
+      <div class="sortbar"><button class="s${U.sort && U.sort !== 'pop' ? ' on' : ''}" data-a="sheet" data-v="sort">${ic('sort')}<span><b>Сортування</b><small>${SORTS[U.sort] || SORTS.pop}</small></span></button><button class="f" data-a="sheet" data-v="filter">${ic('filter')}<b>Фільтр</b></button></div>
       <div class="chips" style="margin:16px 0">${tags.map(x => `<button class="chip ${x === t ? 'on' : ''}" data-a="setTag" data-v="${x}">${x}</button>`).join('')}</div>
       ${shown.map(setcard).join('')}
       ${list.length > shown.length ? `<div class="pad"><button class="btn btn-outline btn-xl" data-a="setMore">Завантажити ще</button></div>` : ''}
@@ -717,9 +731,9 @@
     const row = (x, i) => {
       const on = x.base || c.on[i];
       return `<div class="sc-row ${on ? '' : 'off'}">
-        ${x.base ? '' : `<button class="check ${on ? 'on' : ''}" data-a="setTog" data-v="${i}" aria-label="Додати до набору">${ic('check', 'xs')}</button>`}
+        ${x.base ? '' : `<button class="check ${on ? 'on' : ''}" data-a="setTog" data-v="${i}" aria-label="Додати до набору" ${x.out ? 'disabled' : ''}>${ic('check', 'xs')}</button>`}
         <span class="sc-img"><img src="${x.img}" alt=""></span>
-        <span class="sc-t"><b>${esc(x.n)}</b><small>${x.u}</small></span>
+        <span class="sc-t"><b>${esc(x.n)}</b><small>${x.u}${x.out ? '<em class="sc-out">Немає в наявності</em>' : ''}</small></span>
         <span class="sc-q"><button data-a="setCq" data-v="${i}" data-d="-1" aria-label="Менше" ${!on || c.q[i] <= (x.base ? 1 : 0) ? 'disabled' : ''}>${ic('minus')}</button><span>${on ? c.q[i] : 0}</span><button data-a="setCq" data-v="${i}" data-d="1" aria-label="Більше" ${on ? '' : 'disabled'}>${ic('plus')}</button></span>
       </div>`;
     };
@@ -776,17 +790,17 @@
     return `<div class="screen pd">
       ${topbar('')}
       <div class="chips anchors">
-        <button class="chip sm" data-a="sheet" data-v="spec" data-id="${p.id}">характеристики</button>
+        <button class="chip sm" data-a="sheet" data-v="spec" data-id="${p.id}">Характеристики</button>
         <button class="chip sm" data-a="sheet" data-v="desc" data-id="${p.id}">Опис</button>
         <button class="chip sm" data-a="scrollTo" data-v="with">З цим товаром купують</button>
         <button class="chip sm" data-a="scrollTo" data-v="how">Інструкція</button>
       </div>
-      <div class="pd-img"><div class="pd-track"><img src="${p.img}" alt="">${p.isSet ? p.items.map(id => `<img src="${byId[id].img}" alt="">`).join('') : ''}</div>
+      <div class="pd-img"><div class="pd-track"><img src="${p.img}" alt="">${(p.gallery || []).map(s => `<img src="${s}" alt="" loading="lazy">`).join('')}${p.isSet ? p.items.map(id => `<img src="${byId[id].img}" alt="">`).join('') : ''}</div>
         ${p.old ? saleTag(p, 'big') : p.isNew ? '<img class="tag-new big" src="img/b2c/tag-new.svg" alt="Новинка">' : ''}
         <button class="fav-btn lg ${isFav(p.id) ? 'on' : ''}" data-a="fav" data-id="${p.id}" aria-label="Обране">${ic('heart')}</button></div>
       <div class="pad">
         <div class="pd-meta"><span>Код:&nbsp; ${p.code}</span><button data-a="go" data-r="reviews/${p.id}" class="pd-rate">${p.reviews ? `${starsHTML(p.rating)}<span>${p.reviews} ${plural(p.reviews, 'відгук', 'відгуки', 'відгуків')}</span>` : '<span>Залишити відгук</span>'}</button></div>
-        <div class="instock-caps ${p.out ? 'oos' : ''}">${p.out ? 'Немає в наявності' : 'Є в наявності'}</div>
+        <div class="instock-caps ${p.out ? 'oos' : ''}">${p.out ? 'Немає в наявності' : esc(p.avail || 'Є в наявності')}</div>
         <h1 class="pd-title">${esc(p.name)}</h1>
         <div class="pd-price">${p.old ? `<span class="old">${money(p.old)}</span>` : ''}<span class="now ${p.old ? 'sale' : ''}">${money(p.price)} ₴/${p.isSet ? 'набір' : p.unit}</span></div>
         ${g ? `<div class="pd-kg">${money(p.price / g * 1000)} ₴/кг</div>` : p.isSet ? `<div class="pd-kg">≈ ${Math.round(p.price / p.per)} ₴ ${per1(p)}</div>` : ''}
@@ -864,7 +878,7 @@
     const r = U.rev;
     if (S.user && !r.name && !r._filled) { r.name = (S.user.name || '').split(' ')[1] || S.user.name || ''; r.place = (S.shops[0] && S.shops[0].name) || ''; r._filled = true; }
     const area = (k, label, max, rows) => `<label class="ffield ta ${r.err && k === 'text' && !r.text.trim() ? 'err' : ''}"><span>${label}</span><textarea rows="${rows}" maxlength="${max}" placeholder="Нам цікава ваша думка!" data-in="rev.${k}">${esc(r[k])}</textarea></label><div class="cnt-hint" data-live="cnt-${k}">${r[k].length} /${max}</div>`;
-    const sub = p.isSet ? `${p.count} позицій на ${p.per} ${perW(p, p.per)}` : p.spec;
+    const sub = p.isSet ? `${p.count} ${posW(p.count)} на ${p.per} ${perW(p, p.per)}` : p.spec;
     return `<div class="screen wr">${topbar('')}
       <form class="pad" data-f="review" novalidate style="padding-bottom:24px">
         <div class="wr-prod"><span class="wr-img"><img src="${p.img}" alt=""></span><div><b>${esc(p.name)}</b><small>${esc(sub)}</small></div></div>
@@ -876,7 +890,7 @@
           ${area('cons', 'Недоліки', 200, 1)}
         </div>
         <h3 class="wr-h">Щоб відгук був кориснішим</h3>
-        <div class="wr-photos">${[0, 1, 2, 3, 4].map(i => r.photos[i] ? `<span class="wr-ph has"><img src="${r.photos[i]}" alt=""><button type="button" class="wr-x" data-a="revPhotoDel" data-v="${i}" aria-label="Прибрати фото">${ic('close', 'xs')}</button></span>` : `<label class="wr-ph" aria-label="Додати фото"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="m4 16 4.5-4.5 4 4 2.5-2.5L20 18"/><circle cx="15" cy="9" r="1.4"/></svg><input type="file" accept="image/*" data-photo="rev|${i}" hidden></label>`).join('')}</div>
+        <div class="wr-photos">${[0, 1, 2, 3, 4].map(i => r.photos[i] ? `<span class="wr-ph has"><img src="${r.photos[i]}" alt=""><button type="button" class="wr-x" data-a="revPhotoDel" data-v="${i}" aria-label="Прибрати фото">${ic('close', 'xs')}</button></span>` : `<label class="wr-ph" aria-label="Додати фото">${ic('image')}<input type="file" accept="image/*" data-photo="rev|${i}" hidden></label>`).join('')}</div>
         <h3 class="wr-h">Ваші дані</h3>
         <div class="stack-s">
           ${ffield('Імʼя', `<input data-in="rev.name" value="${esc(r.name)}" placeholder="Імʼя" autocomplete="given-name">`)}
@@ -902,7 +916,7 @@
     const q = norm(U.q.trim());
     if (!q) {
       return `${S.recent.length ? `<div class="list-title" style="margin:20px var(--s16) 4px;display:flex;justify-content:space-between">Нещодавно шукали<button class="link" style="font-size:13px;text-transform:none;letter-spacing:0" data-a="clearRecent">Очистити</button></div>${S.recent.map(r => `<button class="recent" data-a="setQ" data-v="${esc(r)}">${ic('clock', 'sm')}<span class="body-l" style="color:var(--text-primary)">${esc(r)}</span></button>`).join('')}` : ''}
-      <div class="sgrid" style="margin-top:16px">${catsNow().map(c => `<button data-a="go" data-r="${c.id === 'sets' ? 'sets' : 'cat/' + c.id}"><span class="cat-thumb"><img src="${c.img}" alt=""></span>${c.name}</button>`).join('')}</div>`;
+      <div class="sgrid" style="margin-top:16px">${D.CATS.map(c => /* усі категорії, як у бічному меню каталогу */ `<button data-a="go" data-r="${c.id === 'sets' ? 'sets' : 'cat/' + c.id}"><span class="cat-thumb"><img src="${c.img}" alt=""></span>${c.name}</button>`).join('')}</div>`;
     }
     const hl = s => { const i = norm(s).indexOf(q); return i < 0 ? esc(s) : esc(s.slice(0, i)) + '<mark>' + esc(s.slice(i, i + q.length)) + '</mark>' + esc(s.slice(i + q.length)); };
     const stems = q.split(/[\s,]+/).filter(w => w.length > 1).map(w => w.length > 5 ? w.slice(0, w.length > 7 ? 5 : 4) : w);
@@ -1170,7 +1184,7 @@
     if (o.status === 'cancel') return `<div class="oc-prog off"><span class="oc-pbar"><i></i><i></i><i></i><i></i></span><span class="oc-plab"><em>Замовлення скасоване</em></span></div>`;
     const stp = STATUS[o.status][2];
     const names = ['Прийнято', 'Збирається', 'В дорозі', 'Доставлено'];
-    return `<div class="oc-prog" aria-label="Статус: ${names[stp - 1]}">
+    return `<div class="oc-prog${o.status === 'done' ? ' done' : ''}" aria-label="Статус: ${names[stp - 1]}">
       <span class="oc-pbar">${names.map((_, i) => `<i class="${i < stp ? 'on' : ''}${i === stp - 1 ? ' cur' : ''}"></i>`).join('')}</span>
       <span class="oc-plab">${names.map((t, i) => `<em class="${i < stp ? 'on' : ''}${i === stp - 1 ? ' cur' : ''}">${t}</em>`).join('')}</span>
     </div>`;
@@ -1286,7 +1300,7 @@
     return `<div class="screen with-tabs">${topbar('Сповіщення', unread() ? `<button class="icon-btn" data-a="readAll" aria-label="Прочитати всі">${ic('check')}</button>` : '')}
       <div class="nf-list">
       ${D.NOTIFS.map(n => { const un = n.unread && !S.read.includes(n.id); return `<button class="nf ${un ? 'unread' : ''}" data-a="notif" data-id="${n.id}" data-type="${n.type}">
-        <span class="nf-head"><span class="nf-logo">${logo()}</span><span class="nf-src">Mr Grill</span><span class="nf-date">${n.date}</span></span>
+        <span class="nf-head"><span class="nf-logo">${logo()}</span><span class="nf-src">Mr.Grill</span><span class="nf-date">${n.date}</span></span>
         <span class="nf-body"><span class="nf-txt"><b>${esc(n.title)}</b><p>${esc(n.text)}</p></span>${n.img ? `<span class="nf-img"><img src="${n.img}" alt="" loading="lazy"></span>` : ''}</span>
       </button>`; }).join('')}
       </div>
@@ -1331,7 +1345,7 @@
       </div>
       <div class="list-title">Покупки</div>
       <div class="list">
-        <button class="row" data-a="go" data-r="orders"><span class="ri red">${ic('orders')}</span><span class="rt">Мої замовлення<small>За грудень: ${money(month)} ₴</small></span>${ic('right', 'sm')}</button>
+        <button class="row" data-a="go" data-r="orders"><span class="ri red">${ic('n-orders')}</span><span class="rt">Мої замовлення<small>За грудень: ${money(month)} ₴</small></span>${ic('right', 'sm')}</button>
         ${isHome() ? `<button class="row" data-a="go" data-r="shops"><span class="ri red">${ic('home')}</span><span class="rt">Мої адреси<small>${S.shops.length} ${plural(S.shops.length, 'адреса', 'адреси', 'адрес')} доставки</small></span>${ic('right', 'sm')}</button>` : `<button class="row" data-a="go" data-r="invoices"><span class="ri red">${ic('doc')}</span><span class="rt">Оплата замовлень<small>Рахунки та накладні</small></span>${ic('right', 'sm')}</button>
         <button class="row" data-a="go" data-r="regular"><span class="ri red">${ic('calendar')}</span><span class="rt">Регулярні замовлення<small>${S.regular.length ? S.regular.filter(r => r.on).length + ' активн' + (S.regular.filter(r => r.on).length === 1 ? 'е' : 'их') : 'Автоматичне нагадування'}</small></span>${ic('right', 'sm')}</button>
         <button class="row" data-a="go" data-r="shops"><span class="ri red">${ic('store')}</span><span class="rt">Мої торгові точки<small>${S.shops.length} ${plural(S.shops.length, 'точка', 'точки', 'точок')} доставки</small></span>${ic('right', 'sm')}</button>`}
@@ -1381,7 +1395,7 @@
   const daysLabel = days => { const on = days.map((v, i) => v ? i : -1).filter(i => i >= 0); if (!on.length) return '—'; const run = on.every((d, i) => !i || d === on[i - 1] + 1); return run && on.length > 2 ? `${DAYS[on[0]]}-${DAYS[on[on.length - 1]]}` : on.map(i => DAYS[i]).join(', '); };
   const ffield = (label, inner) => `<label class="ffield"><span>${label}</span>${inner}</label>`;
   const storeIcon = `<svg class="ic" viewBox="0 0 24 24"><path d="M3 21l18 0"/><path d="M3 7v1a3 3 0 0 0 6 0v-1m0 1a3 3 0 0 0 6 0v-1m0 1a3 3 0 0 0 6 0v-1h-18l2 -4h14l2 4"/><path d="M5 21l0 -10.15"/><path d="M19 21l0 -10.15"/><path d="M9 21v-4a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v4"/></svg>`;
-  const photoBoxes = (ph, owner) => `<div class="ups">${PHOTOS.map(([k, t]) => `<label class="up ${ph[k] ? 'has' : ''}">${ph[k] ? `<img src="${ph[k]}" alt="">` : `${ic('plus')}<span>${t}</span>`}<input type="file" accept="image/*" data-photo="${owner}|${k}" hidden></label>`).join('')}</div>`;
+  const photoBoxes = (ph, owner) => `<div class="ups">${PHOTOS.map(([k, t]) => `<label class="up ${ph[k] ? 'has' : ''}">${ph[k] ? `<img src="${ph[k]}" alt="">` : `${ic('image')}<span>${t}</span>`}<input type="file" accept="image/*" data-photo="${owner}|${k}" hidden></label>`).join('')}</div>`;
 
   function scrShops() {
     const shops = S.shops.map(shopN);
@@ -1531,14 +1545,14 @@
           <span><b>${u ? `Вітаємо, ${esc(u.name.split(' ').slice(0, 2).join(' '))}!` : 'Вітаємо!'}</b><small>${u ? 'Кабінет' : 'Увійти або зареєструватись'}${ic('right', 'xs')}</small></span>
         </button>
         <div class="mgroup">
-          ${menuRow('orders', ic('orders'), 'Мої замовлення', u ? '' : 'data-a="toLogin"')}
+          ${menuRow('orders', ic('n-orders'), 'Мої замовлення', u ? '' : 'data-a="toLogin"')}
           ${menuRow('shops', ic('store'), 'Мої торгові точки', u ? '' : 'data-a="toLogin"')}
           ${menuRow('business', ic('briefcase'), 'Почати бізнес')}
           ${menuRow('', ic('phone'), 'Звʼязок з менеджером', 'data-a="sheet" data-v="manager"')}
           ${menuRow('feedback', ic('msg'), 'Зворотній звʼязок')}
         </div>
       </div>
-      <button class="promo red-promo" data-a="go" data-r="cat/sale"><svg class="promo-badge" viewBox="0 0 200 200" aria-hidden="true"><path d="M100 6l16 20 25-7 6 25 25 6-7 25 20 16-20 16 7 25-25 6-6 25-25-7-16 20-16-20-25 7-6-25-25-6 7-25L6 100l20-16-7-25 25-6 6-25 25 7z"/><circle cx="74" cy="74" r="15"/><circle cx="126" cy="126" r="15"/><path d="M132 62 68 138" stroke-width="16" stroke-linecap="round"/></svg>
+      <button class="promo red-promo" data-a="go" data-r="cat/sale"><svg class="promo-badge pb-out" viewBox="0 0 252 252" aria-hidden="true"><path d="M93.3412 158.629L158.641 93.3502M104.219 87.8902H104.324M136.759 164.057H136.864M147.826 40.9762C150.739 44.0921 154.285 46.5492 158.225 48.1827C162.166 49.8161 166.41 50.5882 170.674 50.4472C174.765 50.3082 178.842 51.0115 182.65 52.5137C186.458 54.0158 189.917 56.2847 192.812 59.1794C195.706 62.0742 197.975 65.533 199.477 69.3412C200.979 73.1495 201.683 77.2258 201.544 81.3172C201.401 85.5798 202.172 89.8236 203.803 93.7642C205.435 97.7047 207.89 101.251 211.004 104.165C213.997 106.962 216.382 110.344 218.013 114.1C219.644 117.857 220.486 121.909 220.486 126.005C220.486 130.101 219.644 134.153 218.013 137.91C216.382 141.667 213.997 145.049 211.004 147.845C207.892 150.758 205.437 154.303 203.806 158.241C202.174 162.18 201.403 166.422 201.544 170.683C201.686 174.775 200.985 178.853 199.484 182.662C197.983 186.472 195.714 189.932 192.818 192.827C189.923 195.723 186.463 197.992 182.653 199.493C178.844 200.994 174.766 201.695 170.674 201.553C166.41 201.412 162.166 202.184 158.225 203.817C154.285 205.451 150.739 207.908 147.826 211.024C145.029 214.016 141.647 216.402 137.89 218.033C134.134 219.664 130.081 220.506 125.986 220.506C121.89 220.506 117.838 219.664 114.081 218.033C110.324 216.402 106.942 214.016 104.146 211.024C101.232 207.908 97.6866 205.451 93.746 203.817C89.8054 202.184 85.5611 201.412 81.2977 201.553C77.2063 201.692 73.13 200.988 69.3218 199.486C65.5135 197.984 62.0547 195.715 59.1599 192.821C56.2652 189.926 53.9963 186.467 52.4942 182.659C50.9921 178.85 50.2887 174.774 50.4277 170.683C50.5701 166.42 49.7996 162.176 48.168 158.236C46.5363 154.295 44.0813 150.749 40.9672 147.835C37.9791 145.036 35.5971 141.653 33.9686 137.897C32.3402 134.14 31.5 130.089 31.5 125.995C31.5 121.9 32.3402 117.85 33.9686 114.093C35.5971 110.336 37.9791 106.954 40.9672 104.155C44.0813 101.24 46.5363 97.6942 48.168 93.7537C49.7996 89.8131 50.5701 85.5693 50.4277 81.3067C50.2886 77.2144 50.9923 73.1371 52.4951 69.3282C53.9978 65.5192 56.2676 62.0599 59.1635 59.165C62.0594 56.2701 65.5195 54.0015 69.329 52.5C73.1385 50.9985 77.216 50.2962 81.3082 50.4367C85.5708 50.5791 89.8146 49.8086 93.7552 48.177C97.6957 46.5453 101.242 44.0902 104.156 40.9762C106.953 37.9856 110.334 35.6013 114.09 33.9712C117.846 32.3411 121.897 31.5 125.991 31.5C130.085 31.5 134.136 32.3411 137.892 33.9712C141.648 35.6013 145.029 37.9856 147.826 40.9762Z"/></svg>
         <span class="promo-t"><b>Акції тижня</b><span>Знижки до 15% для закладів</span></span></button>
       <div class="pad">
         <div class="mgroup">
@@ -1563,7 +1577,7 @@
           <span><b>${u ? `Вітаємо, ${esc(u.name.split(' ').slice(0, 2).join(' '))}!` : 'Вітаємо!'}</b><small>${u ? 'Кабінет' : 'Увійти або зареєструватись'}${ic('right', 'xs')}</small></span>
         </button>
         <div class="mgroup">
-          ${menuRow('orders', ic('orders'), 'Мої замовлення', u ? '' : 'data-a="toLogin"')}
+          ${menuRow('orders', ic('n-orders'), 'Мої замовлення', u ? '' : 'data-a="toLogin"')}
           ${menuRow('', ic('phone'), `Відділ продажу<small>Пн–Сб, 9:00–18:00</small>`, `data-a="call"`)}
           ${menuRow('feedback', ic('msg'), 'Зворотній звʼязок')}
         </div>
@@ -1664,7 +1678,7 @@
           <div class="pd-top">${logo()}<span><b>Прайс-лист</b><small>м. ${city} · дійсний з 22.12.2026</small></span></div>
           <p class="pd-note">Оптові ціни з ПДВ, ₴. Мінімальне замовлення — 1 500 ₴, доставка безкоштовна.</p>
           ${groups.map(([c, l]) => `<div class="pl-cat">${esc(c.name)}</div>${l.map(p => `<div class="pl-row"><span>${esc(p.name)}<small>${esc(packsOf(p).map(x => x.t + (x.n > 1 ? ' ' + x.note : '')).join(' · '))}</small></span><b>${money(p.price * k)}</b><i>₴/${p.unit}</i></div>`).join('')}`).join('')}
-          <div class="pd-sets"><div class="pl-cat">Набори</div>${D.SETS.map(x => `<div class="pl-row"><span>${esc(x.name)}<small>${x.count} позицій</small></span><b>${money(x.price * k)}</b><i>₴/набір</i></div>`).join('')}</div>
+          <div class="pd-sets"><div class="pl-cat">Набори</div>${D.SETS.map(x => `<div class="pl-row"><span>${esc(x.name)}<small>${x.count} ${posW(x.count)}</small></span><b>${money(x.price * k)}</b><i>₴/набір</i></div>`).join('')}</div>
           <p class="pd-foot">Ціни можуть змінюватися. Актуальні — у застосунку та на mrgrill.ua.</p>
         </div>
       </div>
@@ -1834,7 +1848,7 @@
       <p class="body-s muted" style="margin-top:14px">Якість продукції перевіряйте при отриманні разом із водієм. Харчові продукти належної якості поверненню не підлягають (Постанова КМУ від 19.03.1994 № 172).</p>`;
     if (s.v === 'setBuy') {
       const p = byId[s.id]; if (s.size == null) s.size = cfgOf(p).size;
-      h = `<div class="sb-prod"><span class="wr-img"><img src="${p.img}" alt=""></span><div><b>Набір<br>${esc(p.name.replace(/^Набір\s*/, ''))}</b><small>${p.count} позицій на ${p.per} ${perW(p, p.per)}</small></div></div>
+      h = `<div class="sb-prod"><span class="wr-img"><img src="${p.img}" alt=""></span><div><b>Набір<br>${esc(p.name.replace(/^Набір\s*/, ''))}</b><small>${p.count} ${posW(p.count)} на ${p.per} ${perW(p, p.per)}</small></div></div>
         <div class="sb-q">На скільки ${perW(p, 5)}?</div>
         ${MULT.map((m, i) => { const t = setTotal(p, i); return `<button class="sb-opt ${s.size === i ? 'on' : ''}" data-a="setPick" data-v="${i}"><span class="radio ${s.size === i ? 'on' : ''}"></span><span class="sb-t"><b>На ${p.per * m} ${perW(p, p.per * m)}</b><small>≈ ${Math.round(t / (p.per * m))}₴ ${per1(p)}</small></span><b class="sb-p">${money(t)} ₴</b></button>`; }).join('')}
         <button class="sb-edit" data-a="setEdit" data-id="${p.id}">${ic('edit', 'sm')}Змінити склад</button>
@@ -1864,7 +1878,7 @@
         <div class="cap muted" style="margin-top:12px">${r.tag} · ${r.time} · ${r.port}</div>
         <p class="body-m" style="margin:6px 0 14px">${r.text}</p>
         <div class="seg" style="margin-bottom:14px"><button class="${U.rqSteps ? '' : 'on'}" data-a="rqView" data-v="0">Продукти · ${r.items.length}</button><button class="${U.rqSteps ? 'on' : ''}" data-a="rqView" data-v="1">Рецепт</button></div>
-        ${U.rqSteps ? `<ol class="rc-steps">${r.steps.map(t => `<li>${t}</li>`).join('')}</ol>` : `<div class="rc-items">${r.items.map(([id], i) => { const p = byId[id]; return `<div class="rc-item ${q[i] ? '' : 'zero'}"><img src="${p.img}" alt=""><div style="min-width:0"><b>${esc(p.name)}</b><small>${esc(p.spec)}</small><span>${money(p.price)} ₴/${p.unit}</span></div><div class="rc-q"><div class="stepper light"><button data-a="rq" data-i="${i}" data-d="-1" aria-label="Менше">${ic('minus', 'sm')}</button><span>${q[i]}</span><button data-a="rq" data-i="${i}" data-d="1" aria-label="Більше">${ic('plus', 'sm')}</button></div><b>${money(p.price * q[i])} ₴</b></div></div>`; }).join('')}</div>`}
+        ${U.rqSteps ? (r.parts ? r.parts.map(pt => `<div class="rc-part">${pt.img ? `<img src="${pt.img}" alt="" loading="lazy">` : ''}${r.parts.length > 1 ? `<h4>${esc(pt.h)}</h4>` : ''}<div class="rc-sub">Інгредієнти</div><ul class="rc-ing">${pt.ing.map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="rc-sub">Приготування</div><ol class="rc-steps">${pt.steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol></div>`).join('') + (r.src ? `<a class="rc-src" href="${r.src}" target="_blank" rel="noopener">Рецепт у блозі Mr.Grill ${ic('arrow', 'xs')}</a>` : '') : `<ol class="rc-steps">${r.steps.map(t => `<li>${t}</li>`).join('')}</ol>`) : `<div class="rc-items">${r.items.map(([id], i) => { const p = byId[id]; return `<div class="rc-item ${q[i] ? '' : 'zero'}"><img src="${p.img}" alt=""><div style="min-width:0"><b>${esc(p.name)}</b><small>${esc(p.spec)}</small><span>${money(p.price)} ₴/${p.unit}</span></div><div class="rc-q"><div class="stepper light"><button data-a="rq" data-i="${i}" data-d="-1" aria-label="Менше">${ic('minus', 'sm')}</button><span>${q[i]}</span><button data-a="rq" data-i="${i}" data-d="1" aria-label="Більше">${ic('plus', 'sm')}</button></div><b>${money(p.price * q[i])} ₴</b></div></div>`; }).join('')}</div>`}
         <button class="btn btn-red" style="margin-top:16px" data-a="rqAdd" ${cnt ? '' : 'disabled'}>Додати в кошик · ${money(total)} ₴</button>`;
     }
     if (s.v === 'addrCheck') {
@@ -1908,7 +1922,169 @@
           <div class="bs-act"><div class="bs-qty"><button data-a="buyQty" data-v="-1" aria-label="Менше" ${s.qty <= 1 ? 'disabled' : ''}>${ic('minus')}</button><span>${s.qty}</span><button data-a="buyQty" data-v="1" aria-label="Більше">${ic('plus')}</button></div><button class="btn btn-red" data-a="buySheet">Купити</button></div>
         </div>`;
     }
+    if (s.v === 'grilli') return grSheet();
     return `<div class="scrim" data-a="closeSheet"></div><div class="sheet${s.v === 'buy' || s.v === 'notify' ? ' buy-sheet' : ''}${s.v === 'np' ? ' np-sheet' : ''}" role="dialog">${h}</div>`;
+  }
+
+  /* ---------------- GRILLI — AI-помічник (прототип: відповіді за сценаріями) ---------------- */
+  const GR_HEAD = 'img/grilli/head.png', GR_FULL = 'img/grilli/fig.png';
+  /* Емоції Гріллі: векторні LED-очі поверх екрана-обличчя (координати — у системі head.png 200×200) */
+  const GR_EYE = { L: [86.5, 126, 1], R: [144.5, 118, .8], rot: -7.5 };
+  const GR_HEART = 'M0 9 C-4 5 -14 0 -14 -6 C-14 -11 -9 -13 -6 -12 C-3 -11 -1 -9 0 -7 C1 -9 3 -11 6 -12 C9 -13 14 -11 14 -6 C14 0 4 5 0 9Z';
+  const grEyeSVG = (emo, side) => {
+    const st = 'class="ge-s"', fl = 'class="ge-f"';
+    switch (emo) {
+      case 'blink': return `<path ${st} d="M-15 2 L15 2"/>`;
+      case 'wink': return side === 'R' ? `<path ${st} d="M-15 2 L15 2"/>` : `<path ${st} d="M-16 6 Q0 -12 16 6"/>`;
+      case 'open': return `<rect ${fl} x="-8" y="-12" width="16" height="24" rx="8"/>`;
+      case 'think': return `<rect ${fl} x="-2" y="-15" width="14" height="20" rx="7"/>`;
+      case 'wow': return `<circle class="ge-s ge-thin" r="10"/>`;
+      case 'sad': return side === 'L' ? `<path ${st} d="M-14 -3 Q0 -6 14 6"/>` : `<path ${st} d="M-14 6 Q0 -6 14 -3"/>`;
+      case 'love': return `<path ${fl} d="${GR_HEART}" transform="scale(1.1)"/>`;
+      case 'happy': return `<path ${st} d="M-17 7 Q0 -14 17 7"/>`;
+      default: return `<path ${st} d="M-16 5 Q0 -12 16 5"/>`; /* smile — як на оригіналі */
+    }
+  };
+  const grEyes = emo => ['L', 'R'].map(s => { const [x, y, sx] = GR_EYE[s]; return `<g transform="translate(${x} ${y}) rotate(${GR_EYE.rot}) scale(${sx} 1)">${grEyeSVG(emo, s)}</g>`; }).join('');
+  const GR_BLINKS = ['smile', 'open', 'happy', 'think'];
+  function grFace(emo = 'smile', kind = 'head', pose = '', attrs = '') {
+    const full = kind === 'full';
+    const patch = ['L', 'R'].map(s => { const [x, y, sx] = GR_EYE[s]; const w = 50 * sx, h = 32; return `<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="15" transform="rotate(${GR_EYE.rot} ${x} ${y})"/>`; }).join('');
+    const g = `<g class="ge-patch" filter="url(#grBlur)">${patch}</g><g class="ge-main">${grEyes(emo)}</g>${GR_BLINKS.includes(emo) ? `<g class="ge-blink">${grEyes('blink')}</g>` : ''}`;
+    return `<span class="grf grf-${kind} emo-${emo}${pose ? ' pose-' + pose : ''}" ${attrs}><img src="${full ? GR_FULL : GR_HEAD}" alt="" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=this.getAttribute('src')+'?r=1'}"><svg viewBox="0 0 ${full ? '290 400' : '200 200'}" aria-hidden="true">${full ? `<g transform="translate(1.855 13.09) scale(1.2481)">${g}</g>` : g}</svg></span>`;
+  }
+  const GR_EMOS = [['smile', 'wave'], ['happy', 'jump'], ['wink', 'nod'], ['think', 'tilt'], ['wow', 'jump'], ['love', 'jump'], ['sad', 'shake'], ['open', 'nod']];
+
+  const GR_HIDE = ['intro', 'welcome', 'auth', 'reg-ok', 'recover', 'recover-code', 'recover-new', /* форми й оформлення — тут Гріллі лише заважає */ 'checkout', 'order-ok', 'review', 'review-ok', 'profile-edit', 'shop-edit', 'card-add', 'feedback', 'fb-ok', 'shop-intro', 'shop-format'];
+  const grOn = name => !GR_HIDE.includes(name);
+  /* Червоний «пилок» — дрібні світні частинки позаду Гріллі: [x%, y%, розмір px, тривалість s, затримка s] */
+  const GR_DUST_P = [[8, 70, 3, 3.4, 0], [18, 40, 2, 4.2, 1.1], [30, 82, 2.5, 3.8, .6], [84, 64, 3, 3.6, 1.7], [92, 36, 2, 4.4, .3], [74, 86, 2.5, 3.2, 2.2], [50, 20, 2, 4.6, 1.4], [12, 18, 2, 4, 2.6], [64, 10, 2.5, 3.9, .9], [40, 58, 2, 4.1, 2.9], [96, 78, 2, 3.5, 1.2], [4, 50, 2.5, 4.3, 3.2], [24, 92, 3, 3.7, 1.9], [58, 94, 2.5, 4.2, .2], [88, 14, 2.5, 3.6, 2.4], [34, 8, 2, 4.5, 3.6]];
+  const GR_DUST = `<span class="gr-dust" aria-hidden="true">${GR_DUST_P.map(([x, y, z, d, l]) => `<i style="left:${x}%;top:${y}%;width:${z + 1}px;height:${z + 1}px;animation-duration:${d}s;animation-delay:-${l}s"></i>`).join('')}</span>`;
+  function grFab(name, fabOn, dbarOn) {
+    if (!grOn(name)) return '';
+    const pos = NO_TABS.includes(name) ? (name === 'product' ? 'gr-pd' : 'gr-nt') : dbarOn ? 'gr-db' : fabOn ? 'gr-cf' : '';
+    const first = !U.grShown; U.grShown = true;
+    return `<button class="gr-fab ${pos}${first ? ' gr-in' : ''}"${U.grBottom ? ` style="bottom:${U.grBottom}px"` : ''} data-a="grOpen" aria-label="AI-помічник Гріллі">${GR_DUST}${grFace('smile', 'full', first ? 'wave' : '')}</button>`;
+  }
+  /* Гріллі стає над найвищою нижньою панеллю (таббар, панель доставки, кошик, «Купити»…), щоб не налазити на неї */
+  const GR_BARS = '.tabbar, .dbar, .cfab, .cstrip, .sticky-buy, .total-bar, .buybar, .bottom-cta';
+  function grPlace() {
+    const fab = $app.querySelector(':scope > .gr-fab');
+    if (!fab) return;
+    const A = $app.getBoundingClientRect(), k = A.width / $app.offsetWidth || 1, H = $app.offsetHeight;
+    const fr = fab.getBoundingClientRect(), fl = (fr.left - A.left) / k - 6, frr = (fr.right - A.left) / k + 6;
+    let top = H - 8;
+    $app.querySelectorAll(GR_BARS).forEach(el => {
+      if (el.closest('.leaving, #overlay')) return;
+      const r = el.getBoundingClientRect(); if (!r.width || !r.height) return;
+      const t = (r.top - A.top) / k, b = (r.bottom - A.top) / k, l = (r.left - A.left) / k, rr = (r.right - A.left) / k;
+      if (b < H * .55 || t > H || rr < fl || l > frr) return; /* лише видимі панелі внизу під Гріллі */
+      top = Math.min(top, t);
+    });
+    const bottom = Math.round(H - top + 8);
+    fab.style.bottom = bottom + 'px'; U.grBottom = bottom;
+    /* місце внизу екрана, щоб останні кнопки можна було прокрутити над Гріллі (на картці товару є свій «Купити») */
+    const sc = $app.querySelector(':scope > .screen');
+    if (sc && !(sc.dataset.r || '').startsWith('product/')) {
+      const need = Math.round(bottom + fab.offsetHeight + 12);
+      if (sc.dataset.grPad !== String(need)) { sc.style.paddingBottom = ''; if (need > parseFloat(getComputedStyle(sc).paddingBottom)) sc.style.paddingBottom = need + 'px'; sc.dataset.grPad = need; }
+    }
+    const tip = $app.querySelector(':scope > .gr-tip'); if (tip) tip.style.bottom = (bottom + 22) + 'px';
+  }
+  let grPlaceRaf = 0;
+  const grPlaceSoon = () => { cancelAnimationFrame(grPlaceRaf); grPlaceRaf = requestAnimationFrame(grPlace); };
+  /* Якщо людина довго нічого не робить — Гріллі коротко розповідає, хто він */
+  const GR_TIP = 'Я Гріллі — AI-помічник Mr.Grill. Підберу продукцію, підкажу статус замовлення і порахую собівартість хот-дога.';
+  function grTipHide() { const t = $app.querySelector('.gr-tip'); if (t) { t.classList.add('out'); setTimeout(() => t.remove(), 260); } const f = $app.querySelector('.gr-fab .grf'); if (f && f.dataset.tip) { f.outerHTML = grFace('smile', 'full'); } }
+  function grTipShow() {
+    const fab = $app.querySelector(':scope > .gr-fab');
+    if (!fab || U.sheet || U.grTipOff || $app.querySelector('.gr-tip, .coach')) return;
+    const pos = [...fab.classList].find(c => /^gr-(cf|db|pd|nt)$/.test(c)) || '';
+    fab.querySelector('.grf').outerHTML = grFace('wink', 'full', 'wave', 'data-tip="1"');
+    fab.insertAdjacentHTML('afterend', `<div class="gr-tip ${pos}" role="status"><button class="gr-tip-t" data-a="grOpen">${GR_TIP}<b>Запитати Гріллі</b></button><button class="gr-tip-x" data-a="grTipOff" aria-label="Закрити">${ic('close', 'xs')}</button></div>`);
+    grPlace();
+    U.grTips = (U.grTips || 0) + 1;
+  }
+  function grIdle() { clearTimeout(U.grIdleT); if ($app.querySelector('.gr-tip')) grTipHide(); if (U.grTipOff || (U.grTips || 0) >= 3) return; U.grIdleT = setTimeout(grTipShow, U.grTips ? 25000 : 8000); }
+  const grCatProds = (re, n = 4) => D.PRODUCTS.filter(p => forMode(p) && !p.isSet && re.test(p.name + ' ' + (p.sub || ''))).sort((a, b) => (b.top ? 1 : 0) - (a.top ? 1 : 0) || (b.hit ? 1 : 0) - (a.hit ? 1 : 0)).filter((p, i, l) => l.findIndex(x => x.name === p.name) === i).slice(0, n);
+  const GR_TOPICS = [
+    [/хот|сосиск|ковбас/i, /Сосиск|Ковбаск/i, 'Для хот-догів найчастіше беруть ці сосиски й ковбаски:'],
+    [/бургер|котлет/i, /Котлет|Булк.*бургер/i, 'Для бургерів раджу почати з цього:'],
+    [/кав|зерн|напо/i, /Кава/i, 'Ось кава, яку беруть заклади найчастіше:'],
+    [/соус|кетчуп|гірчиц|майонез/i, /Соус|Кетчуп|Гірчиц|Майонез/i, 'Соуси, які добре продаються:'],
+    [/булк|хліб/i, /Булк|Булочк|Хліб/i, 'Булки й хліб:'],
+  ];
+  function grMainChips() {
+    const name = parts()[0], p = name === 'product' ? byId[parts()[1]] : null;
+    const ctx = p ? [`Що подати до «${p.name.length > 26 ? p.name.slice(0, 24) + '…' : p.name}»?`] : [];
+    return ctx.concat(isHome()
+      ? ['Підібрати продукти', 'Ідея для вечері', 'Статус замовлення', 'Доставка й оплата']
+      : ['Підібрати продукцію', 'Статус замовлення', 'Розрахувати собівартість хот-дога', 'Почати бізнес з Mr.Grill']);
+  }
+  function grReply(text) {
+    const t = text.toLowerCase(), name = parts()[0];
+    const say = (html, extra = {}) => Object.assign({ from: 'bot', t: html }, extra);
+    if (/^що подати до/.test(t)) {
+      const p = byId[parts()[1]];
+      const pair = p && /Сосиск|Ковбаск/.test(p.name) ? grCatProds(/Булк|Булочк|Кетчуп|Гірчиц/i) : p && /Котлет/.test(p.name) ? grCatProds(/Булк.*бургер|Сир|Соус/i) : grCatProds(/Соус|Кетчуп|Гірчиц/i);
+      return say(`До цього товару зазвичай додають:`, { emo: 'happy', prods: pair.filter(x => !p || x.id !== p.id).slice(0, 4).map(x => x.id), chips: ['Підібрати продукцію'] });
+    }
+    if (/підібрати|асортимент|що взяти|порад/.test(t) && !GR_TOPICS.some(([k]) => k.test(t))) return say(isHome() ? 'Що плануєте готувати?' : 'Під який формат підбираємо?', { chips: isHome() ? ['Хот-доги вдома', 'Бургери', 'Соуси'] : ['Хот-доги', 'Бургери', 'Кава', 'Соуси'] });
+    if (/інша категорія/.test(t)) return say('Оберіть категорію:', { chips: ['Хот-доги', 'Бургери', 'Кава', 'Соуси', 'Булки'] });
+    if (/статус|замовлен|де моє|доставк.*коли/.test(t)) {
+      if (!S.user) return say('Щоб я побачив ваші замовлення, увійдіть в акаунт.', { emo: 'open', links: [['Увійти', 'auth']] });
+      const act = (S.orders || []).filter(o => ['new', 'pack', 'way'].includes(o.status)).sort((a, b) => b.date.localeCompare(a.date));
+      if (!act.length) return say('Активних замовлень зараз немає. Усі попередні вже доставлено.', { links: [['Мої замовлення', 'orders']] });
+      const o = act[0], st = STATUS[o.status][0];
+      return say(`Замовлення <b>№${o.id}</b> — <b>${st.toLowerCase()}</b>.${o.status === 'way' ? ' Водій уже їде, орієнтовно сьогодні до 18:00.' : o.status === 'pack' ? ' Склад збирає товари, відправимо сьогодні.' : ' Менеджер підтвердить його найближчим часом.'}${act.length > 1 ? `<br>Ще активних: ${act.length - 1}.` : ''}`, { emo: 'open', links: [['Відкрити замовлення', 'order/' + o.id]] });
+    }
+    if (/собівартість|маржа|націнк|розрахувати/.test(t)) return say(`Приклад для класичного хот-дога:
+      <div class="gr-calc">${[['Сосиска', 14.9], ['Булка', 6.2], ['Соус, 20 г', 1.8], ['Топінг (огірок, цибуля)', 2.5], ['Упаковка й серветка', 1.1]].map(([a, b]) => `<span>${a}</span><b>${money(b)} ₴</b>`).join('')}
+      <span class="gr-sum">Собівартість</span><b class="gr-sum">${money(26.5)} ₴</b></div>
+      При ціні продажу 65 ₴ ваша маржа — <b>${money(38.5)} ₴ (59%)</b> з кожного хот-дога.`, { emo: 'wow', chips: ['Підібрати сосиски', 'Почати бізнес з Mr.Grill'] });
+    if (/бізнес|відкрити|почати|оренд|обладнан/.test(t)) return say('Допоможемо запустити точку: стартовий набір продукції, обладнання в оренду і навчання персоналу. Менеджер підбере формат під ваше місце.', { emo: 'wink', links: [['Стартовий набір', 'sets'], ['Оренда обладнання', 'rent'], ['Почати бізнес', 'business']] });
+    for (const [k, re, intro] of GR_TOPICS) if (k.test(t)) { const ps = grCatProds(re); if (ps.length) return say(intro, { emo: 'happy', prods: ps.map(x => x.id), chips: ['Інша категорія', 'Статус замовлення'] }); }
+    if (/вечер|рецепт|приготувати/.test(t)) return say('Швидка ідея: домашні хот-доги з гриля за 15 хвилин. Ось що знадобиться:', { prods: grCatProds(/Сосиск|Булочк|Кетчуп/i, 3).map(x => x.id), links: [['Більше рецептів', 'recipes']] });
+    if (/оплат|доставк/.test(t)) return say(isHome() ? 'Доставляємо додому в міста, де є наш склад. Оплата карткою онлайн або при отриманні.' : 'Доставляємо власним транспортом. Від 3000 ₴ доставка безкоштовна. Оплата за рахунком або карткою.', { links: [['Доставка та оплата', 'delivery']] });
+    if (/менеджер|людин|оператор|подзвон/.test(t)) return say('Передам ваше питання менеджеру. Він зателефонує протягом 15 хвилин у робочий час.', { chips: ['Підібрати продукцію'] });
+    const words = t.split(/[^a-zа-яіїєґ0-9]+/i).filter(w => w.length > 3).map(w => w.slice(0, Math.max(4, w.length - 2)));
+    const found = words.length ? D.PRODUCTS.filter(p => forMode(p) && words.some(w => p.name.toLowerCase().includes(w))).slice(0, 4) : [];
+    if (found.length) return say('Ось що знайшов у каталозі:', { emo: 'happy', prods: found.map(x => x.id), chips: ['Підібрати продукцію', 'Статус замовлення'] });
+    return say('Поки що я вчуся і не все розумію. Ось із чим можу допомогти:', { emo: 'sad', chips: grMainChips(), menu: true });
+  }
+  function grMsgHTML(m, last) {
+    if (m.from === 'me') return `<div class="gr-msg me"><div class="gr-txt">${esc(m.t)}</div></div>`;
+    return `<div class="gr-msg bot">${grFace(m.emo || 'smile', 'head').replace('class="grf ', 'class="grf gr-ava ')}<div class="gr-col"><div class="gr-txt">${m.t}</div>
+      ${m.prods && m.prods.length ? `<div class="gr-prods">${m.prods.map(id => byId[id]).filter(Boolean).map(p => `<div class="gr-prod"><button class="gr-pi" data-a="grGo" data-r="product/${p.id}"><img src="${p.img}" alt="" loading="lazy"></button><button class="gr-pn" data-a="grGo" data-r="product/${p.id}">${esc(p.name)}</button><div class="gr-pf"><b>${money(p.price)} ₴<small>/${p.unit}</small></b><button class="gr-add" data-a="grAdd" data-id="${p.id}" aria-label="Додати в кошик">${ic('plus', 'sm')}</button></div></div>`).join('')}</div>` : ''}
+      ${m.links ? `<div class="gr-links">${m.links.map(([t, r]) => `<button class="btn btn-sm gr-link" data-a="grGo" data-r="${r}">${t}${ic('chevron-right', 'xs')}</button>`).join('')}</div>` : ''}
+      ${last && m.chips ? `<div class="gr-chips">${m.chips.map(c => `<button data-a="grAsk" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
+    </div></div>`;
+  }
+  function grSheet() {
+    const g = U.gr;
+    return `<div class="scrim" data-a="closeSheet"></div><div class="sheet gr-sheet" role="dialog" aria-label="AI-помічник Гріллі">
+      <div class="gr-head">${grFace(g.typing ? 'think' : (g.emo || 'smile'), 'head', g.typing ? 'tilt' : '')}<div><b>GRILLI</b><small>AI-помічник Mr.Grill</small></div><button class="gr-x" data-a="closeSheet" aria-label="Закрити">${ic('close')}</button></div>
+      <div class="gr-body">
+        <div class="gr-hello"><button class="gr-demo" data-a="grDemo" aria-label="Показати емоції Гріллі">${GR_DUST}${grFace((GR_EMOS[g.demo || 0] || GR_EMOS[0])[0], 'full', (GR_EMOS[g.demo || 0] || GR_EMOS[0])[1])}</button><h3>Привіт! Я Гріллі</h3><p>Допоможу знайти продукцію, перевірити замовлення і відповім на запитання про співпрацю з Mr.Grill.</p></div>
+        ${g.msgs.map((m, i) => grMsgHTML(m, i === g.msgs.length - 1)).join('')}
+        ${g.typing ? `<div class="gr-msg bot">${grFace('think', 'head').replace('class="grf ', 'class="grf gr-ava ')}<div class="gr-col"><div class="gr-txt gr-typing"><i></i><i></i><i></i></div></div></div>` : ''}
+      </div>
+      <form class="gr-foot" data-f="grSend" autocomplete="off"><input id="gr-in" type="text" placeholder="Напишіть своє запитання…" enterkeyhint="send"><button type="submit" class="gr-send" aria-label="Надіслати">${ic('send')}</button></form>
+    </div>`;
+  }
+  function grScroll() { const b = $app.querySelector('.gr-body'); if (b) b.scrollTop = b.scrollHeight; }
+  function grAsk(text) {
+    text = String(text || '').trim();
+    if (!text || U.gr.typing) return;
+    U.gr.msgs.push({ from: 'me', t: text }); U.gr.typing = true;
+    renderOverlay(); grScroll();
+    setTimeout(() => { U.gr.typing = false; const m = grReply(text); U.gr.msgs.push(m); U.gr.emo = m.emo || 'smile'; if (U.sheet && U.sheet.v === 'grilli') { renderOverlay(); grScroll(); } }, 900);
+  }
+  function grOpen() {
+    if (!U.gr) U.gr = { msgs: [], typing: false };
+    if (!U.gr.msgs.length || !U.gr.msgs[U.gr.msgs.length - 1].menu) U.gr.msgs.push({ from: 'bot', t: 'Чим можу допомогти?', chips: grMainChips(), menu: true });
+    else U.gr.msgs[U.gr.msgs.length - 1].chips = grMainChips();
+    U.sheet = { v: 'grilli' }; renderOverlay(); grScroll();
   }
 
   /* ---------------- Рендер ---------------- */
@@ -1966,6 +2142,19 @@
     const sh = ov && ov.querySelector('.sheet:not(.closing)');
     return sh ? { v: sh.dataset.v, sheet: sh, scrim: ov.querySelector('.scrim:not(.closing)'), top: sh.scrollTop } : null;
   }
+  /* Назва бренду завжди «Mr.Grill», навіть у заголовках, які CSS пише великими літерами */
+  function brandCase(root) {
+    if (!root || !root.textContent.includes('Mr.Grill')) return;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeValue.includes('Mr.Grill') && !n.parentElement.closest('.brand-n') ? 1 : 2 });
+    const list = []; while (w.nextNode()) list.push(w.currentNode);
+    list.forEach(n => {
+      const tt = getComputedStyle(n.parentElement).textTransform;
+      if (tt === 'none') return;
+      const frag = document.createDocumentFragment();
+      n.nodeValue.split('Mr.Grill').forEach((part, i) => { if (i) { const b = document.createElement('span'); b.className = 'brand-n'; b.textContent = 'Mr.Grill'; frag.appendChild(b); } if (part) frag.appendChild(document.createTextNode(part)); });
+      n.replaceWith(frag);
+    });
+  }
   function renderOverlay(old) {
     let ov = document.getElementById('overlay');
     if (!ov) { ov = document.createElement('div'); ov.id = 'overlay'; $app.appendChild(ov); }
@@ -1973,6 +2162,7 @@
     const before = old && U.sheet && old.v === U.sheet.v ? snap(ov) : null;
     ov.innerHTML = sheetHTML() + (U.toast ? `<div class="toast lglass"><i class="toast-ic">${ic('check', 'sm')}</i><span>${esc(U.toast.text)}</span>${U.toast.undo ? '<button data-a="undo">Повернути</button>' : ''}</div>` : '');
     const sh = ov.querySelector('.sheet');
+    brandCase(ov);
     if (sh) sh.dataset.v = U.sheet.v;
     if (old && sh && old.v === U.sheet.v) { sh.classList.add('stay'); ov.querySelector('.scrim').classList.add('stay'); sh.scrollTop = old.top; animate(ov, before); }
     else if (old && !sh) {
@@ -2091,7 +2281,7 @@
       U.skT = setTimeout(() => { U.loaded[r0] = true; if (route() === r0) { U.justLoaded = true; render(); } }, 750);
     } else body = fn();
     if (U.offline && needData && U.loaded[r0]) body = body.replace(/(<div class="screen[^>]*>)/, `$1<div class="net-bar">${NET_IC}<span>Немає інтернету — показуємо збережені дані</span></div>`);
-    $app.innerHTML = body + (NO_TABS.includes(name) ? '' : tabbar()) + (dbarOn ? dbar() : fab) + strip + '<div id="overlay"></div>';
+    $app.innerHTML = body + (NO_TABS.includes(name) ? '' : tabbar()) + (dbarOn ? dbar() : fab) + grFab(name, fabOn, dbarOn) + strip + '<div id="overlay"></div>';
     if (leaving) {
       const scr = leaving.querySelector('.screen'), top = scr.scrollTop;
       if (kind === 'in') $app.prepend(leaving); else $app.insertBefore(leaving, $app.querySelector('#overlay'));
@@ -2103,6 +2293,7 @@
     const sc = $app.querySelector(':scope > .screen');
     sc.dataset.r = route();
     if (!NO_TABS.includes(name)) sc.classList.add('with-tabs');
+    else if (grOn(name) && name !== 'product') sc.classList.add('gr-room'); /* місце внизу, щоб останній блок не ховався за Гріллі */
     if (fresh || kind === 'back') sc.classList.add(kind === 'in' ? (prev ? 'anim-in' : 'anim-fade') : kind === 'back' ? 'anim-back' : 'anim-fade');
     if (U.justLoaded) { sc.classList.add('sk-in'); U.justLoaded = false; }
     U.anim = null;
@@ -2118,6 +2309,8 @@
     if (focused) { const el = $app.querySelector(`[data-in="${focused}"]`); if (el) { el.focus(); const v = el.value; try { el.setSelectionRange(v.length, v.length); } catch (e) { } } }
     if (name === 'feedback') fbSync();
     if (name === 'search' && fresh) { const q = document.getElementById('q'); if (q) setTimeout(() => q.focus({ preventScroll: true }), 50); }
+    grPlace(); setTimeout(grPlace, 450);
+    brandCase($app.querySelector(':scope > .screen'));
     tourCheck(name);
   }
 
@@ -2172,6 +2365,12 @@
     pickTheme(el) { S.theme = el.dataset.v; save(); applyTheme(); U.sheet = null; render(); },
     sheet(el) { U.sheet = { v: el.dataset.v, id: el.dataset.id }; renderOverlay(); },
     closeSheet() { U.sheet = null; render(); },
+    grOpen() { clearTimeout(U.grIdleT); grTipHide(); grOpen(); },
+    grTipOff() { U.grTipOff = true; grTipHide(); },
+    grDemo() { U.gr.demo = ((U.gr.demo || 0) + 1) % GR_EMOS.length; renderOverlay(); },
+    grAsk(el) { grAsk(el.dataset.v); },
+    grGo(el) { U.sheet = null; const r = el.dataset.r; if (['cart', 'catalog'].includes(r)) tab(r); else go(r); },
+    grAdd(el) { const p = byId[el.dataset.id]; addToCart(p.id); U.gr.emo = 'love'; U.gr.msgs.push({ from: 'bot', emo: 'love', t: `Додав «${esc(p.name)}» у кошик.`, links: [['Перейти до кошика', 'cart']], chips: ['Підібрати продукцію'] }); renderOverlay(); grScroll(); },
     pickCity(el) { if (U.sheet.v === 'city') { S.city = el.dataset.v; save(); } else U.auth.reg.city = el.dataset.v; U.sheet = null; render(); },
     pickSort(el) { U.sort = el.dataset.v; U.sheet = null; render(); },
     fToggle(el) { U[el.dataset.v] = !U[el.dataset.v]; render(); renderOverlay(); },
@@ -2335,6 +2534,7 @@
 
   /* ---------------- Форми ---------------- */
   const F = {
+    grSend(f) { const i = f.querySelector('#gr-in'); const v = i.value; i.value = ''; grAsk(v); },
     login() {
       const a = U.auth; a.err = {};
       if (!/^\S+@\S+\.\S+$/.test(a.email.trim())) a.err.email = 'Перевірте адресу ел. пошти';
@@ -2421,6 +2621,10 @@
     const fn = A[el.dataset.a];
     if (fn) { e.preventDefault(); fn(el); }
   });
+  ['pointerdown', 'keydown', 'wheel', 'touchmove'].forEach(ev => document.addEventListener(ev, e => { if (!e.target.closest || !e.target.closest('.gr-tip')) grIdle(); }, { passive: true, capture: true }));
+  $app.addEventListener('scroll', () => { grIdle(); grPlaceSoon(); }, { passive: true, capture: true });
+  window.addEventListener('resize', grPlaceSoon);
+  setTimeout(grIdle, 500);
   $app.addEventListener('submit', e => {
     const f = e.target.closest('[data-f]');
     if (!f) return;
@@ -2622,5 +2826,5 @@
   U.stack = [start && SCREENS[start.split('/')[0]] ? start : (!S.introSeen ? 'intro' : S.user ? 'home' : S.mode ? 'auth' : 'welcome')];
   if (start && !['home', 'search', 'catalog', 'cart', 'profile', 'menu', 'auth', 'welcome', 'intro'].includes(start.split('/')[0])) U.stack.unshift('home');
   render(true);
-  window.MG = { S, U, go, tab, render, applyMode };
+  window.MG = { S, U, go, tab, render, applyMode, grFace };
 })();

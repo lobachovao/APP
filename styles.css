@@ -198,7 +198,7 @@ textarea.input { height: auto; min-height: 120px; border-radius: var(--r-card); 
 
 /* ---------- Мітки ---------- */
 .tag-new { position: absolute; left: 8px; top: 8px; width: 40px; height: 34px; border-radius: 50% 46% 52% 44%; background: var(--success); color: #fff; font-size: 8px; line-height: 9px; font-weight: 800; display: grid; place-items: center; text-align: center; transform: rotate(-8deg); text-transform: uppercase; }
-.tag-sale { position: absolute; left: 6px; top: 46px; background: var(--yellow); color: var(--text-on-yellow); font-size: 9px; line-height: 10px; font-weight: 800; padding: 3px 6px; border-radius: 4px; transform: rotate(-10deg); text-transform: uppercase; text-align: center; }
+.tag-sale { position: absolute; left: 6px; top: 10px; background: var(--yellow); color: var(--text-on-yellow); font-size: 9px; line-height: 10px; font-weight: 800; padding: 3px 6px; border-radius: 4px; transform: rotate(-10deg); text-transform: uppercase; text-align: center; }
 .tag-cat { position: absolute; left: 12px; top: 12px; background: var(--accent); color: #fff; font-size: 13px; padding: 3px 10px; border-radius: var(--r-pill); }
 .badge { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; border: 2px solid var(--bg-page); }
 .fav-btn { position: absolute; right: 6px; top: 6px; width: 36px; height: 36px; display: grid; place-items: center; color: #A2A098; }
@@ -287,8 +287,9 @@ textarea.input { height: auto; min-height: 120px; border-radius: var(--r-card); 
 .cat-hero p { margin: 8px 0 0; opacity: .85; position: relative; }
 .sortbar { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s10); padding: var(--s16) var(--s16) 0; }
 .sortbar button { height: 52px; border-radius: var(--r-pill); display: flex; align-items: center; justify-content: center; gap: var(--s10); }
-.sortbar .s { background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-subtle); text-align: left; }
-[data-theme="dark"] .sortbar .s { background: #fff; color: #0D0802; border: 0; }
+.sortbar .s { background: var(--bg-inverse); color: #fff; border: 0; text-align: left; }
+.sortbar .s.on { background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-subtle); }
+[data-theme="dark"] .sortbar .s.on { background: #fff; color: #0D0802; border: 0; }
 .sortbar .s b, .sortbar .f b { font-size: 13px; text-transform: uppercase; letter-spacing: .3px; display: block; }
 .sortbar .s small { font-size: 12px; opacity: .7; }
 .sortbar .f { background: var(--bg-inverse); color: #fff; }
@@ -518,7 +519,8 @@ textarea.input { height: auto; min-height: 120px; border-radius: var(--r-card); 
 [data-theme="dark"] .tabbar .tb-ind { background: rgba(255, 255, 255, .12); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .25), inset 0 0 0 .5px rgba(255, 255, 255, .1); }
 .tabbar button { position: relative; z-index: 1; background: none !important; color: var(--text-primary); opacity: .78; }
 .tabbar button.on { color: var(--accent); opacity: 1; }
-.tabbar button span:not(.badge) { font-size: 11px; font-weight: 500; }
+.tabbar button span:not(.badge) { font-size: 10.5px; font-weight: 500; letter-spacing: -.15px; white-space: nowrap; }
+.tabbar.lglass { left: 12px; right: 12px; }
 .glass-tile { position: relative; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .22); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .25); }
 [data-theme="light"] .glass-tile { background: var(--bg-card); border-color: var(--border-subtle); box-shadow: var(--shadow); }
 
@@ -579,7 +581,7 @@ textarea.input { height: auto; min-height: 120px; border-radius: var(--r-card); 
 .video .play { width: 64px; height: 64px; display: grid; place-items: center; color: #0D0802; }
 .video .play .ic { width: 52px; height: 52px; stroke-width: 2; }
 .video .vcap { position: absolute; left: 16px; bottom: 12px; color: #0D0802; font-size: 13px; font-weight: 600; }
-.buybar { position: sticky; bottom: calc(var(--safe-bottom) + 6px); margin: 28px var(--s16) 0; display: flex; gap: 10px; align-items: center; padding: 6px; border-radius: var(--r-pill); z-index: 6; }
+.buybar { position: sticky; bottom: calc(var(--safe-bottom) + 6px); margin: 40px var(--s16) 16px; display: flex; gap: 10px; align-items: center; padding: 6px; border-radius: var(--r-pill); z-index: 6; }
 .buybar .qty { display: grid; grid-template-columns: 40px 28px 40px; align-items: center; text-align: center; font-size: 17px; font-weight: 600; padding-left: 4px; }
 .buybar .qty button { height: 44px; display: grid; place-items: center; }
 .buybar .qty button[disabled] { opacity: .35; }
@@ -943,7 +945,7 @@ textarea.input { height: auto; min-height: 120px; border-radius: var(--r-card); 
 .nr-more { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 16px 0; border-top: 1px solid var(--border-subtle); font-weight: 700; font-size: 15px; color: var(--accent); }
 .occ { position: relative; width: 280px; height: 340px; border-radius: 22px; overflow: hidden; text-align: left; color: #fff; background: #1b1a19; }
 .occ img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.occ::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, .78)); }
+.occ::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, .12) 0%, rgba(0, 0, 0, .18) 30%, rgba(0, 0, 0, .88) 100%); } /* затемнення, щоб текст читався на світлих фото */
 .occ-meta { position: absolute; top: 14px; left: 14px; display: flex; gap: 6px; z-index: 1; }
 .occ-meta i { font-style: normal; font-size: 12px; font-weight: 700; padding: 6px 10px; border-radius: 8px; background: #fff; color: #1b1a19; }
 .occ-go { position: absolute; top: 12px; right: 12px; width: 40px; height: 40px; border-radius: 10px; background: var(--accent); display: grid; place-items: center; z-index: 1; }
@@ -1110,9 +1112,10 @@ textarea.input { height: auto; min-height: 120px; border-radius: var(--r-card); 
 .oc-bot { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
 .oc-thumbs { display: flex; gap: 8px; }
 .oc-thumbs span { position: relative; width: 52px; height: 52px; border-radius: 50%; background: #fff; overflow: hidden; display: grid; place-items: center; }
-.oc-thumbs img { width: 100%; height: 100%; object-fit: contain; padding: 5px; }
-.oc-thumbs span.more::after { content: ""; position: absolute; inset: 0; background: rgba(13, 8, 2, .45); }
-.oc-thumbs em { position: absolute; z-index: 1; font-style: normal; font-weight: 700; font-size: 15px; color: #fff; }
+.oc-thumbs img { width: 100%; height: 100%; object-fit: contain; padding: 9px; } /* квадрат, вписаний у коло: високі пляшки не обрізаються */
+.oc-thumbs span.more { background: var(--bg-card-2); }
+.oc-thumbs span.more img { display: none; }
+.oc-thumbs em { font-style: normal; font-weight: 700; font-size: 15px; color: var(--text-primary); }
 .oc-repeat { height: 44px; padding: 0 22px; border-radius: var(--r-pill); border: 1.5px solid var(--text-primary); color: var(--text-primary); font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; transition: transform .15s var(--ease-ios), background .2s; }
 .oc-repeat:active { transform: scale(.95); background: var(--bg-card-2); }
 /* дрібне вирівнювання відступів */
@@ -1127,7 +1130,7 @@ textarea.input { height: auto; min-height: 120px; border-radius: var(--r-card); 
 .nhead b { font-size: 17px; font-weight: 700; }
 .nhead span { font-size: 13px; color: var(--text-secondary); }
 .ncards { gap: 12px; }
-.ncard { flex: none; width: 290px; display: flex; gap: 12px; padding: 10px; border-radius: 22px; background: var(--bg-card); border: 1px solid var(--border-subtle); box-shadow: var(--shadow); scroll-snap-align: start; }
+.ncard { position: relative; flex: none; width: 320px; display: flex; gap: 12px; padding: 10px; border-radius: 22px; background: var(--bg-card); border: 1px solid var(--border-subtle); box-shadow: var(--shadow); scroll-snap-align: start; }
 .nc-img { flex: none; width: 112px; height: 112px; border-radius: 16px; background: var(--bg-image); overflow: hidden; transition: transform .18s var(--ease-ios); }
 .nc-img:active { transform: scale(.96); }
 .nc-img img { width: 100%; height: 100%; object-fit: contain; padding: 6px; }
@@ -1139,7 +1142,8 @@ textarea.input { height: auto; min-height: 120px; border-radius: var(--r-card); 
 .nc-foot > b { flex: 1; font-size: 13px; font-weight: 700; text-transform: uppercase; white-space: nowrap; }
 .nc-ic { position: relative; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--text-primary); transition: transform .15s var(--ease-ios); }
 .nc-ic:active { transform: scale(.88); }
-.nc-ic.fav-btn { position: relative; inset: auto; background: none; box-shadow: none; }
+.nc-ic.fav-btn { position: absolute; inset: 6px 6px auto auto; background: none; box-shadow: none; }
+.nc-t { padding-right: 30px; }
 .nc-ic.fav-btn.on { color: var(--accent); }
 .nc-ic.cart { color: var(--accent); }
 .nc-ic .ic { width: 22px; height: 22px; }
@@ -1217,6 +1221,9 @@ textarea.input { height: auto; min-height: 120px; border-radius: var(--r-card); 
 .oc-prog.off .oc-plab { display: block; }
 .oc-prog.off .oc-plab em { color: var(--text-tertiary); }
 .oc-prog.off .oc-pbar i { opacity: .6; }
+/* Доставлене — вже не активне: трекер без червоного */
+.oc-prog.done .oc-pbar i.on { background: var(--text-tertiary); opacity: .45; }
+.oc-prog.done .oc-plab em.cur { color: var(--text-secondary); font-weight: 400; }
 
 /* ---- Сповіщення (за макетом «Пропозиції») ---- */
 .nf-list { display: flex; flex-direction: column; gap: 12px; padding: 8px var(--s16) 0; }
@@ -1597,7 +1604,7 @@ textarea.input { height: auto; min-height: 120px; border-radius: var(--r-card); 
 /* плашки з SVG */
 img.tag-new, img.tag-sale, .pcard .pimg img.tag-new, .pcard .pimg img.tag-sale { object-fit: contain; max-height: none; background: none; padding: 0; border-radius: 0; transform: none; width: auto; height: auto; position: absolute; z-index: 2; pointer-events: none; }
 .pcard .pimg img.tag-new, img.tag-new { left: 6px; top: 6px; width: 48px; }
-.pcard .pimg img.tag-sale, img.tag-sale { left: 4px; top: 50px; width: 64px; }
+.pcard .pimg img.tag-sale, img.tag-sale { left: 4px; top: 8px; width: 64px; } /* одна плашка на картці: знижка — зверху зліва */
 img.tag-new.big { left: 14px; top: 14px; width: 58px; }
 img.tag-sale.big { left: 14px; top: 16px; width: 84px; }
 img.tag-new.big + img.tag-sale.big, img.tag-sale.big ~ img.tag-new.big { top: 74px; }
@@ -1744,13 +1751,12 @@ img.tag-new.big + img.tag-sale.big, img.tag-sale.big ~ img.tag-new.big { top: 74
 .price-bubble.wide .price .int { font-size: 16px; white-space: nowrap; }
 
 /* Мої замовлення: швидкі фільтри за статусом */
-.ord-found { margin: -4px 0 12px; font-size: 14px; color: var(--text-secondary); }
+.ord-found { margin: 20px 0 12px; font-size: 14px; color: var(--text-secondary); }
 .ord-found b { color: var(--text-primary); }
 .ord-st { margin-bottom: 16px; }
 .ord-st .chip { display: inline-flex; align-items: center; gap: 8px; }
-.ord-st .chip i { font-style: normal; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: rgba(13, 8, 2, .07); }
-[data-theme="dark"] .ord-st .chip i { background: rgba(255, 255, 255, .1); }
-.ord-st .chip.on i { background: rgba(255, 255, 255, .25); color: #fff; }
+.ord-st .chip i { font-style: normal; font-weight: 700; opacity: .7; }
+.ord-st .chip.on i { opacity: 1; }
 
 /* Значок Нової пошти біля ціни */
 .price-bubble .np-dot { position: absolute; left: -38px; bottom: 2px; width: 32px; height: 32px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0, 0, 0, .14); }
@@ -1843,7 +1849,7 @@ img.tag-new.big + img.tag-sale.big, img.tag-sale.big ~ img.tag-new.big { top: 74
 .oc-st.ok { color: var(--text-secondary); }
 
 /* ---- Нижнє меню: іконки Mr.Grill + панель безкоштовної доставки ---- */
-.ic.nic { stroke: none; fill: none; width: 24px; height: 24px; }
+.ic.nic { stroke: none; fill: none; }
 .tabbar button .ic.nic { width: 24px; height: 24px; }
 .tabbar button.tb-home .ic.tb-logo { width: 48px; height: 48px; color: var(--accent); }
 .tabbar button.tb-home { opacity: 1; }
@@ -1869,3 +1875,165 @@ img.tag-new.big + img.tag-sale.big, img.tag-sale.big ~ img.tag-new.big { top: 74
 .btn { white-space: nowrap; }
 @media (max-width: 359px) { .btn { font-size: 13px; letter-spacing: .2px; padding: 0 12px; } }
 @media (max-width: 359px) { .tabbar button span:not(.badge) { font-size: 10px; letter-spacing: -.1px; } .tabbar button.tb-home .ic.tb-logo { width: 40px; height: 40px; } }
+
+/* ---- Банер угорі категорії / підкатегорії ---- */
+.cat-ban { margin: 4px var(--s16) 16px; }
+.cat-ban .cb-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.cat-ban h1 { font-size: 24px; line-height: 28px; font-weight: 800; margin: 0; }
+.cat-ban p { margin: 0; font-size: 13px; color: var(--text-secondary); white-space: nowrap; }
+.cat-ban img { display: block; width: 100%; aspect-ratio: 1200 / 740; object-fit: cover; border-radius: 20px; background: #0a1230; }
+.tile { height: auto; min-height: 104px; gap: 14px; padding: 16px 12px 14px; font-size: 15px; line-height: 19px; }
+/* Набори: позиції, яких немає в наявності */
+.sc-row .check[disabled] { opacity: .35; }
+.sc-out { display: block; font-style: normal; color: var(--text-tertiary); }
+/* Рецепти з блогу: кілька страв в одній статті */
+.rc-part + .rc-part { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border-subtle); }
+.rc-part > img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 16px; background: var(--bg-card-2); margin-bottom: 12px; }
+.rc-part h4 { margin: 0 0 10px; font-size: 17px; line-height: 1.3; font-weight: 700; }
+.rc-sub { margin: 12px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
+.rc-ing { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; line-height: 1.4; }
+.rc-ing li::marker { color: var(--accent); }
+.rc-src { display: inline-flex; align-items: center; gap: 6px; margin-top: 20px; font-size: 14px; font-weight: 600; color: var(--accent); text-decoration: none; }
+/* Машинка в банері доставки: напівпрозора, повністю в межах банера */
+.red-promo .ic.promo-badge { right: 18px; width: 96px; height: 96px; margin-top: -48px; fill: none; stroke: none; color: #fff; opacity: .32; }
+/* Банер «Увесь асортимент»: жовтий фон з іконками їжі */
+.cbanner.cb-yellow { background: var(--yellow); color: var(--text-on-yellow); }
+.cbanner.cb-yellow small { opacity: .8; }
+.cb-icons { position: absolute; inset: 0; pointer-events: none; }
+.cb-icons svg { position: absolute; fill: none; stroke: #0D0802; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: .14; }
+.cbanner.cb-yellow .cby-btn { background: #fff; color: #0D0802; width: 100%; height: 48px; justify-content: center; text-align: center; }
+.cbanner.cb-yellow > span { align-items: stretch; }
+/* Значок знижки (контур з макета користувача), напівпрозорий */
+.promo .promo-badge.pb-out { right: 0; width: 150px; height: 150px; margin-top: -75px; color: #0D0802; opacity: .16; }
+.promo .promo-badge.pb-out path { fill: none !important; stroke: currentColor !important; stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; }
+.red-promo .promo-badge.pb-out { color: #fff; opacity: .3; }
+
+/* ---------- GRILLI — AI-помічник ---------- */
+/* Обличчя: PNG + векторні LED-очі */
+.grf { position: relative; display: inline-block; line-height: 0; }
+.grf > img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.grf > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.grf .ge-patch { fill: #060606; }
+.grf .ge-s { fill: none; stroke: #F6F6F6; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
+.grf .ge-thin { stroke-width: 5; }
+.grf .ge-f { fill: #F6F6F6; }
+.grf .ge-blink { opacity: 0; }
+.grf .ge-main, .grf .ge-blink { animation: geBlinkMain 4.6s infinite; }
+.grf .ge-blink { animation-name: geBlinkLid; }
+.grf:not(:has(.ge-blink)) .ge-main { animation: none; }
+@keyframes geBlinkMain { 0%, 93%, 97%, 100% { opacity: 1; } 94%, 96% { opacity: 0; } }
+@keyframes geBlinkLid { 0%, 93%, 97%, 100% { opacity: 0; } 94%, 96% { opacity: 1; } }
+.grf .ge-main { transform-box: fill-box; }
+.emo-love .ge-main, .emo-wow .ge-main { animation: gePop .5s cubic-bezier(.3, 1.6, .5, 1) both; transform-origin: center; }
+@keyframes gePop { from { transform: scale(.4); opacity: 0; } }
+/* Пози — рухи всього персонажа */
+.grf.pose-wave { transform-origin: 50% 100%; animation: grWave 1.4s ease-in-out 2; }
+.grf.pose-jump { animation: grJump .7s cubic-bezier(.3, 1.4, .5, 1) 2; }
+.grf.pose-nod { transform-origin: 50% 90%; animation: grNod .9s ease-in-out 2; }
+.grf.pose-tilt { transform-origin: 50% 100%; animation: grTilt 1.6s ease-in-out infinite; }
+.grf.pose-shake { transform-origin: 50% 100%; animation: grShake .6s ease-in-out 2; }
+@keyframes grWave { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-7deg); } 75% { transform: rotate(6deg); } }
+@keyframes grJump { 0%, 100% { transform: none; } 40% { transform: translateY(-14%) scale(1.02, .98); } 70% { transform: translateY(0) scale(1.04, .96); } }
+@keyframes grNod { 0%, 100% { transform: none; } 30% { transform: translateY(4%) rotate(2deg); } 60% { transform: translateY(-2%); } }
+@keyframes grTilt { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes grShake { 0%, 100% { transform: none; } 20%, 60% { transform: rotate(-6deg); } 40%, 80% { transform: rotate(6deg); } }
+
+/* Плаваючий Гріллі: повна фігура без кружечка */
+.gr-fab { position: absolute; z-index: 21; right: 10px; bottom: calc(var(--safe-bottom) + 80px); width: 62px; height: 86px; padding: 0; background: none; border: 0; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .28)); transition: transform .15s; }
+.gr-fab .grf { width: 100%; height: 100%; }
+.gr-fab:active { transform: scale(.94); }
+.gr-fab.gr-in { animation: fabIn .45s cubic-bezier(.3, 1.4, .5, 1) both; }
+.gr-fab.gr-cf { bottom: calc(var(--safe-bottom) + 160px); }
+.gr-fab.gr-db { bottom: calc(var(--safe-bottom) + 146px); }
+.gr-fab.gr-pd { bottom: calc(var(--safe-bottom) + 78px); }
+.gr-fab.gr-nt { bottom: calc(var(--safe-bottom) + 92px); }
+/* Підказка при бездіяльності */
+.gr-tip { position: absolute; z-index: 22; right: 78px; bottom: calc(var(--safe-bottom) + 100px); width: 232px; padding: 12px 34px 12px 14px; border-radius: 20px 20px 6px 20px; background: var(--bg-card); color: var(--text-primary); box-shadow: 0 10px 30px rgba(0, 0, 0, .25); border: 1px solid var(--border-subtle); animation: grHi .4s cubic-bezier(.3, 1.4, .5, 1) both; transform-origin: 100% 100%; }
+.gr-tip.gr-cf { bottom: calc(var(--safe-bottom) + 180px); }
+.gr-tip.gr-db { bottom: calc(var(--safe-bottom) + 166px); }
+.gr-tip.gr-pd { bottom: calc(var(--safe-bottom) + 98px); }
+.gr-tip.gr-nt { bottom: calc(var(--safe-bottom) + 112px); }
+.gr-tip.out { animation: grHiOut .25s ease both; }
+.gr-tip-t { display: flex; flex-direction: column; gap: 8px; text-align: left; font-size: 13px; line-height: 18px; color: inherit; }
+.gr-tip-t b { font-size: 13px; color: var(--accent); font-weight: 600; }
+.gr-tip-x { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: var(--text-secondary); background: var(--bg-card-2); }
+@keyframes grHi { from { opacity: 0; transform: scale(.7); } }
+@keyframes grHiOut { to { opacity: 0; transform: scale(.8); } }
+
+.sheet.gr-sheet { height: 88%; max-height: 88%; overflow: hidden; display: flex; flex-direction: column; padding: 0; }
+.gr-head { display: flex; align-items: center; gap: 10px; padding: 14px var(--s16) 12px; border-bottom: 1px solid var(--border-subtle); flex-shrink: 0; }
+.gr-head > .grf { width: 42px; height: 42px; border-radius: 50%; overflow: hidden; background: var(--bg-card-2); }
+.gr-head > div { flex: 1; display: flex; flex-direction: column; }
+.gr-head b { font-size: 16px; font-weight: 700; letter-spacing: .04em; }
+.gr-head small { font-size: 12px; color: var(--text-secondary); }
+.gr-x { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--bg-input, rgba(127, 127, 127, .12)); color: var(--text-primary); }
+.gr-body { flex: 1; overflow-y: auto; padding: 8px var(--s16) 16px; display: flex; flex-direction: column; gap: 12px; scrollbar-width: none; overscroll-behavior: contain; }
+.gr-hello { text-align: center; padding: 4px 12px 6px; }
+.gr-demo { display: block; margin: 0 auto 6px; padding: 0; background: none; border: 0; }
+.gr-demo .grf { width: 100px; height: 138px; }
+.gr-hello h3 { margin: 0 0 4px; font-size: 18px; }
+.gr-hello p { margin: 0; font-size: 13px; line-height: 18px; color: var(--text-secondary); }
+.gr-msg { display: flex; gap: 8px; align-items: flex-end; }
+.gr-body > .gr-msg:last-child { animation: grIn .3s ease both; }
+@keyframes grIn { from { opacity: 0; transform: translateY(6px); } }
+.gr-msg.me { justify-content: flex-end; }
+.gr-msg .gr-txt { margin: 0; padding: 10px 13px; font-size: 14px; line-height: 19px; border-radius: 18px; }
+.gr-msg.me .gr-txt { background: var(--accent); color: #fff; border-bottom-right-radius: 6px; max-width: 78%; }
+.gr-msg.bot { align-items: flex-start; }
+.gr-msg.bot > .gr-ava { width: 30px; height: 30px; border-radius: 50%; overflow: hidden; background: var(--bg-card-2); flex-shrink: 0; margin-top: 2px; }
+.gr-col { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.gr-msg.bot .gr-txt { background: var(--bg-card, #fff); color: var(--text-primary); border-top-left-radius: 6px; max-width: 92%; border: 1px solid var(--border-subtle); }
+.gr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.gr-chips button { padding: 8px 12px; border-radius: 16px; font-size: 13px; line-height: 17px; font-weight: 500; text-align: left; color: var(--text-primary); background: transparent; border: 1px solid var(--border-strong, rgba(127, 127, 127, .35)); }
+.gr-chips button:active { background: var(--bg-card); }
+.gr-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.gr-link { height: 36px; padding: 0 12px 0 14px; gap: 4px; }
+.gr-prods { display: flex; gap: 8px; overflow-x: auto; width: calc(100% + var(--s16)); padding-right: var(--s16); scrollbar-width: none; }
+.gr-prod { flex: 0 0 132px; background: var(--bg-card, #fff); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+.gr-pi { display: block; aspect-ratio: 1; border-radius: 11px; background: #fff; overflow: hidden; }
+.gr-pi img { width: 100%; height: 100%; object-fit: contain; }
+.gr-pn { text-align: left; font-size: 12px; line-height: 15px; font-weight: 600; color: var(--text-primary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 30px; padding: 0 2px; }
+.gr-pf { display: flex; align-items: center; justify-content: space-between; padding: 0 0 0 2px; }
+.gr-pf b { font-size: 13px; }
+.gr-pf small { font-weight: 400; color: var(--text-secondary); }
+.gr-add { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; }
+.gr-calc { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 8px 0; padding: 8px 0; border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); font-size: 13px; }
+.gr-calc span { color: var(--text-secondary); }
+.gr-calc .gr-sum { color: var(--text-primary); font-weight: 700; padding-top: 4px; }
+.gr-typing { display: flex; gap: 4px; padding: 14px 14px !important; }
+.gr-typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--text-secondary); animation: grDot 1s infinite; }
+.gr-typing i:nth-child(2) { animation-delay: .15s; } .gr-typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes grDot { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
+.gr-foot { flex-shrink: 0; display: flex; gap: 8px; align-items: center; padding: 10px var(--s16) calc(var(--safe-bottom) + 10px); border-top: 1px solid var(--border-subtle); }
+.gr-foot input { flex: 1; height: 46px; border-radius: 23px; padding: 0 16px; font: inherit; font-size: 15px; color: var(--text-primary); background: var(--bg-card, #fff); border: 1px solid var(--border-subtle); outline: none; }
+.gr-send { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; flex-shrink: 0; }
+
+/* Рейки товарів: рівно дві картки між краями заголовка й стрілки (лівий і правий відступ 16/20px) */
+.hscroll .pcard { width: auto; flex: 0 0 calc((100% - var(--s16) - 12px) / 2); }
+.hscroll::after { flex-basis: calc(var(--s16) - 12px); }
+
+/* Червоне AI-неонове сяйво позаду Гріллі */
+.gr-fab { filter: none; isolation: isolate; }
+.gr-fab .grf { filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .35)); }
+.gr-fab::before { content: ""; position: absolute; z-index: -2; left: 50%; top: 46%; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; background: radial-gradient(circle, rgba(237, 28, 36, .55) 0%, rgba(237, 28, 36, .22) 42%, rgba(237, 28, 36, 0) 70%); animation: grGlow 3.2s ease-in-out infinite; pointer-events: none; }
+.gr-fab::after { content: ""; position: absolute; z-index: -1; left: 50%; top: 44%; width: 66px; height: 66px; margin: -33px 0 0 -33px; border-radius: 50%; border: 1.5px solid rgba(255, 70, 76, .95); box-shadow: 0 0 6px rgba(237, 28, 36, .9), 0 0 16px rgba(237, 28, 36, .55), inset 0 0 10px rgba(237, 28, 36, .45); animation: grRing 3.2s ease-in-out infinite; pointer-events: none; }
+@keyframes grGlow { 0%, 100% { opacity: .75; transform: scale(.94); } 50% { opacity: 1; transform: scale(1.06); } }
+@keyframes grRing { 0%, 100% { opacity: .7; transform: scale(.97); } 50% { opacity: 1; transform: scale(1.03); } }
+@media (prefers-reduced-motion: reduce) { .gr-fab::before, .gr-fab::after { animation: none; } }
+.gr-demo { position: relative; isolation: isolate; }
+.gr-demo::before { content: ""; position: absolute; z-index: -2; left: 50%; top: 46%; width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%; background: radial-gradient(circle, rgba(237, 28, 36, .5) 0%, rgba(237, 28, 36, .2) 42%, rgba(237, 28, 36, 0) 70%); animation: grGlow 3.2s ease-in-out infinite; pointer-events: none; }
+.gr-demo::after { content: ""; position: absolute; z-index: -1; left: 50%; top: 44%; width: 106px; height: 106px; margin: -53px 0 0 -53px; border-radius: 50%; border: 1.5px solid rgba(255, 70, 76, .95); box-shadow: 0 0 8px rgba(237, 28, 36, .9), 0 0 22px rgba(237, 28, 36, .5), inset 0 0 14px rgba(237, 28, 36, .4); animation: grRing 3.2s ease-in-out infinite; pointer-events: none; }
+
+/* Замість кільця — червоний пилок */
+.gr-fab::after, .gr-demo::after { content: none; }
+.gr-fab::before { width: 84px; height: 110px; margin: -55px 0 0 -42px; background: radial-gradient(closest-side, rgba(237, 28, 36, .28), rgba(237, 28, 36, 0)); }
+.gr-demo::before { width: 130px; height: 170px; margin: -85px 0 0 -65px; background: radial-gradient(closest-side, rgba(237, 28, 36, .26), rgba(237, 28, 36, 0)); }
+.gr-dust { position: absolute; z-index: -1; inset: -14px -12px -4px; pointer-events: none; }
+.gr-demo .gr-dust { inset: -18px -26px -6px; }
+.gr-dust i { position: absolute; border-radius: 50%; background: #FF3B42; box-shadow: 0 0 4px 1px rgba(237, 28, 36, .9), 0 0 9px rgba(237, 28, 36, .6); opacity: 0; animation: grDust 4s ease-in-out infinite; }
+@keyframes grDust { 0% { opacity: 0; transform: translate(0, 6px) scale(.6); } 25% { opacity: .95; } 70% { opacity: .6; } 100% { opacity: 0; transform: translate(4px, -22px) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .gr-dust i { animation: none; opacity: .6; } }
+.gr-fab { width: 56px; height: 78px; right: 12px; }
+.screen.gr-room { padding-bottom: calc(var(--safe-bottom) + 96px); }
+#app:has(> .gr-fab) .buybar { margin-top: 104px; } /* на картці товару останні рейки прокручуються над Гріллі */
+.brand-n { text-transform: none; } /* «Mr.Grill» — саме так, без капсу */
