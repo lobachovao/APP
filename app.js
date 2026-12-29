@@ -200,7 +200,7 @@
     return `<div class="mcard">
       <button class="mimg" data-a="go" data-r="product/${p.id}"><img src="${p.img}" alt="" loading="lazy"></button>
       <button class="fav-btn ${isFav(p.id) ? 'on' : ''}" data-a="fav" data-id="${p.id}" aria-label="Обране">${ic('heart', 'sm')}</button>
-      <button class="mname" data-a="go" data-r="product/${p.id}">${esc(p.name)}</button>
+      <button class="mname" data-a="go" data-r="product/${p.id}"><span>${esc(p.name)}</span></button>
       <div class="mfoot"><b>${money(p.price)} ₴/${p.unit}</b>${p.out ? `<button class="mcart" data-a="notify" data-id="${p.id}" aria-label="Повідомити про наявність">${ic(watching(p.id) ? 'check' : 'bell')}</button>` : `<button class="mcart" data-a="add" data-id="${keyOf(p.id)}" aria-label="Купити">${ic('cart')}</button>`}</div>
     </div>`;
   }
@@ -2055,7 +2055,7 @@
   function grMsgHTML(m, last) {
     if (m.from === 'me') return `<div class="gr-msg me"><div class="gr-txt">${esc(m.t)}</div></div>`;
     return `<div class="gr-msg bot">${grFace(m.emo || 'smile', 'head').replace('class="grf ', 'class="grf gr-ava ')}<div class="gr-col"><div class="gr-txt">${m.t}</div>
-      ${m.prods && m.prods.length ? `<div class="gr-prods">${m.prods.map(id => byId[id]).filter(Boolean).map(p => `<div class="gr-prod"><button class="gr-pi" data-a="grGo" data-r="product/${p.id}"><img src="${p.img}" alt="" loading="lazy"></button><button class="gr-pn" data-a="grGo" data-r="product/${p.id}">${esc(p.name)}</button><div class="gr-pf"><b>${money(p.price)} ₴<small>/${p.unit}</small></b><button class="gr-add" data-a="grAdd" data-id="${p.id}" aria-label="Додати в кошик">${ic('plus', 'sm')}</button></div></div>`).join('')}</div>` : ''}
+      ${m.prods && m.prods.length ? `<div class="gr-prods">${m.prods.map(id => byId[id]).filter(Boolean).map(p => `<div class="gr-prod"><button class="gr-pi" data-a="grGo" data-r="product/${p.id}"><img src="${p.img}" alt="" loading="lazy"></button><button class="gr-pn" data-a="grGo" data-r="product/${p.id}"><span>${esc(p.name)}</span></button><div class="gr-pf"><b>${money(p.price)} ₴<small>/${p.unit}</small></b><button class="gr-add" data-a="grAdd" data-id="${p.id}" aria-label="Додати в кошик">${ic('plus', 'sm')}</button></div></div>`).join('')}</div>` : ''}
       ${m.links ? `<div class="gr-links">${m.links.map(([t, r]) => `<button class="btn btn-sm gr-link" data-a="grGo" data-r="${r}">${t}${ic('chevron-right', 'xs')}</button>`).join('')}</div>` : ''}
       ${last && m.chips ? `<div class="gr-chips">${m.chips.map(c => `<button data-a="grAsk" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
     </div></div>`;
@@ -2823,7 +2823,8 @@
   applyTheme();
   applyMode();
   const start = location.hash.replace(/^#\/?/, '');
-  U.stack = [start && SCREENS[start.split('/')[0]] ? start : (!S.introSeen ? 'intro' : S.user ? 'home' : S.mode ? 'auth' : 'welcome')];
+  /* Прототип: онбординг показуємо при кожному відкритті посилання (крім прямих посилань на екран через #) */
+  U.stack = [start && SCREENS[start.split('/')[0]] ? start : 'intro'];
   if (start && !['home', 'search', 'catalog', 'cart', 'profile', 'menu', 'auth', 'welcome', 'intro'].includes(start.split('/')[0])) U.stack.unshift('home');
   render(true);
   window.MG = { S, U, go, tab, render, applyMode, grFace };
