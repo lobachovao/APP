@@ -678,7 +678,7 @@
       ${topbar('', searchBtn)}
       ${sw ? `<div class="pad"><div class="swap-bar"><span class="swap-img"><img src="${byId[sw.id].img}" alt=""></span><span><b>Оберіть заміну</b><small>замість «${esc(byId[sw.id].name)}» — його немає в наявності</small></span><button class="icon-btn" data-a="swapCancel" aria-label="Скасувати заміну">${ic('close', 'sm')}</button></div></div>` : ''}
       ${(() => { const bn = (activeSub && (D.SUB_BANNERS[id + '|' + activeSub] || D.SUB_BANNERS[activeSub])) || D.CAT_BANNERS[id]; return bn
-        ? `<div class="cat-ban"><div class="cb-head"><h1>${esc(L.title)}</h1><p>Товарів: ${list.length}</p></div><img src="img/catban/${bn}.jpg" alt="${esc(activeSub || L.title)}"></div>`
+        ? `<div class="cat-ban"><div class="cb-head"><h1>${esc(L.title)}</h1><p>Товарів: ${list.length}</p></div><img src="catban/${bn}.jpg" alt="${esc(activeSub || L.title)}"></div>`
         : `<div class="cat-hero"><h1>${esc(L.title)}</h1><p>Товарів: ${list.length}</p><img src="${L.img}" alt=""></div>`; })()}
       <div class="sortbar">
         <button class="s${U.sort && U.sort !== 'pop' ? ' on' : ''}" data-a="sheet" data-v="sort">${ic('sort')}<span><b>Сортування</b><small>${SORTS[U.sort]}</small></span></button>
@@ -714,7 +714,7 @@
     const add = D.PRODUCTS.filter(p => forMode(p) && (p.top || p.isNew)).slice(0, 8);
     return `<div class="screen with-tabs">
       ${topbar('', searchBtn)}
-      <div class="cat-ban"><div class="cb-head"><h1>Набори</h1><p>Наборів: ${D.SETS.length}</p></div><img src="img/catban/${D.CAT_BANNERS.sets}.jpg" alt="Готові набори"></div>
+      <div class="cat-ban"><div class="cb-head"><h1>Набори</h1><p>Наборів: ${D.SETS.length}</p></div><img src="catban/${D.CAT_BANNERS.sets}.jpg" alt="Готові набори"></div>
       <div class="sortbar"><button class="s${U.sort && U.sort !== 'pop' ? ' on' : ''}" data-a="sheet" data-v="sort">${ic('sort')}<span><b>Сортування</b><small>${SORTS[U.sort] || SORTS.pop}</small></span></button><button class="f" data-a="sheet" data-v="filter">${ic('filter')}<b>Фільтр</b></button></div>
       <div class="chips" style="margin:16px 0">${tags.map(x => `<button class="chip ${x === t ? 'on' : ''}" data-a="setTag" data-v="${x}">${x}</button>`).join('')}</div>
       ${shown.map(setcard).join('')}
@@ -1927,7 +1927,7 @@
   }
 
   /* ---------------- GRILLI — AI-помічник (прототип: відповіді за сценаріями) ---------------- */
-  const GR_HEAD = 'img/grilli/head.png', GR_FULL = 'img/grilli/fig.png';
+  const GR_HEAD = 'grilli/head.png', GR_FULL = 'grilli/fig.png';
   /* Емоції Гріллі: векторні LED-очі поверх екрана-обличчя (координати — у системі head.png 200×200) */
   const GR_EYE = { L: [86.5, 126, 1], R: [144.5, 118, .8], rot: -7.5 };
   const GR_HEART = 'M0 9 C-4 5 -14 0 -14 -6 C-14 -11 -9 -13 -6 -12 C-3 -11 -1 -9 0 -7 C1 -9 3 -11 6 -12 C9 -13 14 -11 14 -6 C14 0 4 5 0 9Z';
